@@ -87,7 +87,7 @@ StartupEvents.registry('item', event => {
       $SwComponent.literal('【借来的 4:11】').withColor(0xff9c91)
         .append($SwComponent.literal('到点必死，重登也不清。挡灾冷却 4 分 11 秒。').withColor(0xe5e9f2)),
       $SwComponent.literal('【主动·V】').withColor(0xd8a9ff)
-        .append($SwComponent.literal('世界时间停止 3 秒；同样借 4:11，到期必死。期间每 10 秒的前 5 秒无敌并隐身，其余时间发光。死亡只作废债务与借来的时间，不重置冷却。').withColor(0xe5e9f2)))
+        .append($SwComponent.literal('世界时间停止 3 秒；同样借 4:11，到期必死。之后每 10 秒：前 5 秒无敌并隐身，但被缓慢 IV 压得几乎挪不动；其余 5 秒发光并加速 II，此时受到的伤害进债务池翻倍。死亡只作废债务与借来的时间，不重置冷却。').withColor(0xe5e9f2)))
     .activeSkillCooldown((SKILL_MS + SKILL_CD_MS) / 50)
     // 统一免死：优先级 -30（延迟死亡最终兜底；双生 30 > 手册 20 > 龙鳞 10），冷却与挡灾一致
     .fatalDamagePriority(-30)
@@ -129,7 +129,10 @@ CurioScripts.define('naic:stuck_watch', {
       W.d_p.persistentData.putInt('stuckWatchPoolStep', 3)
       W.d_p.persistentData.putLong('stuckWatchPoolAt', nowMs())
     }
-    W.d_p.persistentData.putFloat('stuckWatchPool', W.d_pool + W.d_amount * 0.66)
+    // 发光相位（时间快速流过）里挨的伤，进池子的份额翻倍：34% 立即 + 132% 进池，总计 1.66 倍
+    W.d_fast = false
+    try { W.d_fast = W.d_p.persistentData.getBoolean('naicWatchFast').orElse(false) } catch (eF) {}
+    W.d_p.persistentData.putFloat('stuckWatchPool', W.d_pool + W.d_amount * (W.d_fast ? 1.32 : 0.66))
     return CurioEffects.multiplyDamage(0.34)
   },
 
@@ -211,6 +214,17 @@ CurioScripts.define('naic:stuck_watch', {
       } catch (e) {}
       return
     }
+
+    // 与一阶共用同一个时停冷却时间戳：换项链也不能连发
+    var shared = W.a_p.persistentData.getLong('naicStopReady').orElse(0)
+    if (shared > W.a_now) {
+      W.a_left = Math.ceil((shared - W.a_now) / 1000)
+      try {
+        W.a_p.sendOverlayMessage($SwComponent.literal('还没到 4:11（' + W.a_left + ' 秒）'))
+      } catch (e) {}
+      return
+    }
+    W.a_p.persistentData.putLong('naicStopReady', W.a_now + SKILL_MS + SKILL_CD_MS)
 
     // 技能持续 4:11，结束后再 4:11 冷却
     W.a_p.persistentData.putLong('stuckWatchSkillReady', W.a_now + SKILL_MS + SKILL_CD_MS)

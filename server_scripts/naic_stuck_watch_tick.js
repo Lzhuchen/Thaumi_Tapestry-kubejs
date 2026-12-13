@@ -155,6 +155,9 @@
     if (!pl.isDeadOrDying()) return
     pl.persistentData.putFloat('stuckWatchPool', 0)
     pl.persistentData.putLong('stuckWatchDoomAt', 0)
+    clearFastFlag(pl)
+    pl.persistentData.putFloat('naicBellPool', 0)
+    pl.persistentData.putInt('naicBellStep', 0)
 
     // 技能窗口在死亡瞬间结束：否则死后还会继续发无敌/隐身/发光。
     // 但冷却不白给——从死亡时刻重新计 4:11，避免「开技能→故意死→冷却清空」的循环。
@@ -174,10 +177,22 @@
     } catch (e) {}
   }
 
+  // 通用音效：sound 为 SoundEvent，可带音量与音调
+  function sfx(pl, sound, vol, pitch) {
+    try {
+      pl.level.playSound(null, pl.x, pl.y, pl.z, sound, $SoundSource.PLAYERS, vol, pitch)
+    } catch (e) {}
+  }
+
+  // 每人上次播放时间（相位滴答 / 心跳）
+  var lastTickAt = {}
+  var lastBeatAt = {}
+
   const SKILL_MS = 251000
   const SKILL_CD_MS = 251000
   const INVUL_ID = 'anvilcraft:invulnerable'
   var phaseState = {}
+  var doomHalf = {}
 
   const $BuiltIn = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
 
@@ -206,25 +221,61 @@
   }
 
   // 技能窗口：每 10 秒前 5 秒无敌 + 隐身，其余发光
+  // 只在标记为 true 时才落盘，避免每 5 tick 对所有人反复写 NBT
+  function clearFastFlag(pl) {
+    try {
+      if (pl.persistentData.getBoolean('naicWatchFast').orElse(false)) {
+        pl.persistentData.putBoolean('naicWatchFast', false)
+      }
+    } catch (e0) {}
+  }
+
   function checkSkillPhase(pl) {
     var id = String(pl.uuid)
     // 已经摘掉怀表就不要再发相位效果（否则摘了还能吃满 4:11 的无敌）
     var on = pl.persistentData.getLong('naicWatchOn').orElse(0)
-    if (!(on > 0) || Date.now() - on > 3000) { phaseState[id] = -1; return }
+    if (!(on > 0) || Date.now() - on > 3000) { phaseState[id] = -1; clearFastFlag(pl); return }
     var ready = pl.persistentData.getLong('stuckWatchSkillReady').orElse(0)
-    if (!(ready > 0)) { phaseState[id] = -1; return }
+    if (!(ready > 0)) { phaseState[id] = -1; clearFastFlag(pl); return }
     var start = ready - SKILL_MS - SKILL_CD_MS
     var now = Date.now()
-    if (now < start || now >= start + SKILL_MS) { phaseState[id] = -1; return }
+    if (now < start || now >= start + SKILL_MS) { phaseState[id] = -1; clearFastFlag(pl); return }
 
     var side = ((now - start) % 10000) < 4950 ? 0 : 1
+
+    // 相位内滴答：静止期 1 秒一次低音；流过期 0.5 秒一次高音
+    // 技能窗口前 3 秒统一慢速，之后再按相位分快慢（渐入，不突兀）
+    var wantGap = (now - start) < 3000 ? 1000 : (side === 0 ? 1000 : 500)
+    var last = lastTickAt[id] || 0
+    if (now - last >= wantGap) {
+      lastTickAt[id] = now
+      if (side === 0) {
+        sfx(pl, $SoundEvents.NOTE_BLOCK_BASS.value(), 0.35, 0.6)
+      } else {
+        sfx(pl, $SoundEvents.NOTE_BLOCK_HAT.value(), 0.3, 1.9)
+      }
+    }
+
     if (phaseState[id] === side) return
     phaseState[id] = side
+    // 切换瞬间的分界音：静止低沉、流过清脆
     if (side === 0) {
-      giveEffect(pl, INVUL_ID, 100, 0)
-      try { pl.addEffect(new $MobEffectInstance($MobEffects.INVISIBILITY, 100, 0, false, false, false)) } catch (e6) {}
+      sfx(pl, $SoundEvents.NOTE_BLOCK_BELL.value(), 0.6, 0.7)
     } else {
-      try { pl.addEffect(new $MobEffectInstance($MobEffects.GLOWING, 100, 0, false, false, false)) } catch (e7) {}
+      sfx(pl, $SoundEvents.NOTE_BLOCK_BELL.value(), 0.5, 1.4)
+    }
+    if (side === 0) {
+      // 时间对自己静止：无敌 + 隐身，但几乎动不了
+      // 相位每 4.95 秒切换一次，效果给 96 tick（4.8 秒），比相位短一点，避免跨相残留
+      giveEffect(pl, INVUL_ID, 96, 0)
+      try { pl.addEffect(new $MobEffectInstance($MobEffects.INVISIBILITY, 96, 0, false, false, false)) } catch (e6) {}
+      try { pl.addEffect(new $MobEffectInstance($MobEffects.SLOWNESS, 96, 3, false, true, true)) } catch (e8) {}
+      try { pl.persistentData.putBoolean('naicWatchFast', false) } catch (e9) {}
+    } else {
+      // 时间快速流过：能行动，但挨的伤进池子翻倍
+      try { pl.addEffect(new $MobEffectInstance($MobEffects.GLOWING, 96, 0, false, false, false)) } catch (e7) {}
+      try { pl.addEffect(new $MobEffectInstance($MobEffects.SPEED, 96, 1, false, true, true)) } catch (eA) {}
+      try { pl.persistentData.putBoolean('naicWatchFast', true) } catch (eB) {}
     }
   }
 
@@ -242,7 +293,14 @@
         var mm = Math.floor(sec / 60)
         var ss = sec % 60
         bar(pl, '滴答… ' + mm + ':' + (ss < 10 ? '0' + ss : ss))
-        if (sec <= 10) { tickSound(pl, 0.9) } else { tickSound(pl, 0.3) }
+      }
+      // 倒计时音独立计时（最后 60 秒 0.5 秒一下，之后每秒一下）
+      var gapMs = left <= 60000 ? 500 : 1000
+      var total = SKILL_MS
+      var prog = 1 - Math.max(0, left) / total
+      if (Date.now() - (doomHalf[id] || 0) >= gapMs) {
+        doomHalf[id] = Date.now()
+        sfx(pl, $SoundEvents.NOTE_BLOCK_HAT.value(), 0.25 + prog * 0.55, 1.2 + prog * 0.9)
       }
       return
     }
@@ -259,6 +317,22 @@
   }
 
   // 债务结算：每秒扣 剩余/剩余步数，三次扣完；扣死就结清，不循环
+  // 心跳：独立检查，不依赖扣血节奏（>50% 每秒，>80% 每 0.5 秒）
+  function checkHeartbeat(pl) {
+    var pool = pl.persistentData.getFloat('stuckWatchPool').orElse(0)
+    if (!(pool > 0.01)) return
+    var maxHp = pl.getMaxHealth()
+    var gap = 0
+    if (pool > maxHp * 0.8) gap = 500
+    else if (pool > maxHp * 0.5) gap = 1000
+    if (gap <= 0) return
+    var bid = String(pl.uuid)
+    var now = Date.now()
+    if (now - (lastBeatAt[bid] || 0) >= gap) {
+      lastBeatAt[bid] = now
+      sfx(pl, $SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 0.5, 0.8)
+    }
+  }
   function settleDebt(pl) {
     // 血量被写坏（NaN）就拉回满血，否则会出现打不死
     var hp0 = pl.getHealth()
@@ -312,10 +386,42 @@
     pl.setHealth(newHp)
     var left = pool - drain
     pl.persistentData.putFloat('stuckWatchPool', left < 0.001 ? 0 : left)
+
+
     pl.persistentData.putInt('stuckWatchPoolStep', step - 1)
     pl.persistentData.putLong('stuckWatchPoolAt', now)
   }
 
+  // 缚时之钟（一阶）的延迟伤害结算：放在全局 tick 里，
+  // 这样摘掉钟也照样还账，不能被「摘下躲债」
+  function settleBellDebt(pl) {
+    if (isFeigning(pl)) return
+    var pool = pl.persistentData.getFloat('naicBellPool').orElse(0)
+    if (!(pool > 0.01)) return
+    if (pl.isCreative()) return
+
+    var at = pl.persistentData.getLong('naicBellAt').orElse(0)
+    var now = Date.now()
+    if (!(at > 0)) { pl.persistentData.putLong('naicBellAt', now); return }
+    if (now - at < 900) return
+
+    var step = pl.persistentData.getInt('naicBellStep').orElse(0)
+    if (!(step >= 1) || step > 100) step = 2
+
+    var drain = pool / step
+    var newHp = pl.getHealth() - drain
+    if (newHp <= 0) {
+      pl.persistentData.putFloat('naicBellPool', 0)
+      pl.persistentData.putInt('naicBellStep', 0)
+      try { pl.hurtServer(pl.level, pl.damageSources().magic(), pl.getMaxHealth() * 2 + 100) } catch (e) {}
+      return
+    }
+    pl.setHealth(newHp)
+    var left = pool - drain
+    pl.persistentData.putFloat('naicBellPool', left < 0.01 ? 0 : left)
+    pl.persistentData.putInt('naicBellStep', step - 1)
+    pl.persistentData.putLong('naicBellAt', now)
+  }
   ServerEvents.tick(event => {
     // 上游规范：tick 轮询要限频。5 tick 一次，债务本就按真实时间结算，时停最多晚 0.25 秒
     throttle = throttle + 1
@@ -334,6 +440,8 @@
       checkDoom(pl)
       checkSkillPhase(pl)
       settleDebt(pl)
+      settleBellDebt(pl)
+      checkHeartbeat(pl)
     }
 
     // 0 / undefined / NaN 都当「没有冻结」；用 ===0 会把 NaN 当成正在冻结，永远解不开

@@ -1,16 +1,14 @@
 // naic_bound_time_bell_recipe.js — 缚时之钟的注魔配方
-// 中央：时钟；台座：神秘锭 ×4 + 炼金黄铜锭 ×4
+// 中央：相位怀表；台座：永恒金属锭 ×2 + 神秘锭 ×2
 // 源质：交换 100 / 秩序 100 / 机械 100 / 移动 100 / 魔法 11；不稳定度 15
 (function () {
   ServerEvents.recipes(event => {
     event.recipes.thaumaturge.infusion(
       'naic:bound_time_bell',
-      'minecraft:clock',
+      'upfall:phase_watch',
       [
-        'thaumaturge:ingot_thaumium', 'thaumaturge:ingot_thaumium',
-        'thaumaturge:ingot_thaumium', 'thaumaturge:ingot_thaumium',
-        'thaumaturge:ingot_brass', 'thaumaturge:ingot_brass',
-        'thaumaturge:ingot_brass', 'thaumaturge:ingot_brass'
+        'naic:eternal_metal_ingot', 'naic:eternal_metal_ingot',
+        'thaumaturge:ingot_thaumium', 'thaumaturge:ingot_thaumium'
       ],
       {
         'thaumaturge:permutatio': 100,
@@ -22,5 +20,6 @@
     )
       .instability(15)
       .id('naic:bound_time_bell_infusion')
+      .research('naic:eternal_metal', 2)
   })
 })()
