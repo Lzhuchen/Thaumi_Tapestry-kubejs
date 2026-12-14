@@ -9,6 +9,8 @@
   const $Player = Java.loadClass('net.minecraft.world.entity.player.Player')
   const $ServerPlayer = Java.loadClass('net.minecraft.server.level.ServerPlayer')
   const $LivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
+  const $Mob = Java.loadClass('net.minecraft.world.entity.Mob')
+  const $Attributes = Java.loadClass('net.minecraft.world.entity.ai.attributes.Attributes')
   const $Container = Java.loadClass('net.minecraft.world.Container')
   const $BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
   const $ItemEntity = Java.loadClass('net.minecraft.world.entity.item.ItemEntity')
@@ -25,6 +27,12 @@
 
   // 诊断：记录已经打印过 onHit 日志的玩家，避免刷屏
   const hitLogged = {}
+
+  // 主动隐身期间清仇恨的限频记录：玩家 UUID -> 上次清除的世界刻
+  const lastAggroClear = {}
+
+  // 被压低追击范围的怪物：UUID -> { mob, value }，技能结束或离开范围时恢复
+  const veilFollowRange = {}
 
   // 判断攻击者是否位于目标背后 120° 扇区内。
   // 只比较水平朝向：目标视线方向与“目标指向攻击者”的夹角 > 120° 时算背刺。
@@ -132,7 +140,8 @@
     if (target.getMaxHealth() >= 200) return
     const data = target.getPersistentData()
     const used = data.getIntOr(lootCountKey, 0)
-    if (used >= 2 || Math.random() >= 0.3) return
+    // 40% 掷取目标战利品表；每只生物仍最多成功 2 次，最大生命 ≥200 无效
+    if (used >= 2 || Math.random() >= 0.4) return
     const lootKey = target.getLootTable()
     if (lootKey.isEmpty()) return
 
@@ -271,6 +280,98 @@
     }
   }
 
+  // 取存档累计的世界刻，作为主动隐身的截止时间和清仇恨限频基准。
+  function worldTick(entity) {
+    try {
+      return entity.level.getServer().overworld().getLevelData().getGameTime()
+    } catch (error) {
+      return 0
+    }
+  }
+
+  // 主动隐身是否仍在生效：用「标记 + 隐身药水剩余时间」判断，
+  // 避免 persistentData.putLong(long) 在 Rhino 里类型不匹配导致状态根本没写进去。
+  function veilActive(wearer) {
+    if (!wearer.entityTags().contains('thiefbell_veil_active')) return false
+    const fx = wearer.getEffect($MobEffects.INVISIBILITY)
+    return fx != null && fx.getDuration() > 0
+  }
+
+  // 清除潜行那套无限时长效果，避免与主动隐身互相覆盖。
+  function clearSneakFx(wearer) {
+    if (!wearer.entityTags().contains('thiefbell_sneak_fx')) return
+    wearer.removeEffect($MobEffects.INVISIBILITY)
+    wearer.removeEffect($MobEffects.BLINDNESS)
+    wearer.removeTag('thiefbell_sneak_fx')
+  }
+
+  // 恢复某只怪物被压低前的追击范围。
+  function restoreFollowRange(key) {
+    const entry = veilFollowRange[key]
+    if (entry == null) return
+    delete veilFollowRange[key]
+    try {
+      if (entry.mob == null || entry.mob.isRemoved()) return
+      const attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
+      if (attr != null) attr.setBaseValue(entry.value)
+    } catch (error) { }
+  }
+
+  // 清理主动隐身状态；卸下戒指、效果到期或死亡时调用。
+  function clearVeil(wearer) {
+    if (wearer.entityTags().contains('thiefbell_veil_active')) wearer.removeTag('thiefbell_veil_active')
+    wearer.removeEffect($MobEffects.INVISIBILITY)
+    for (const key in veilFollowRange) restoreFollowRange(key)
+  }
+
+  // 施加 30 秒（600 tick）隐身。优先直接写药水效果，失败时退回命令。
+  let timedWarned = false
+  function applyTimedInvisibility(ctx, wearer) {
+    try {
+      wearer.potionEffects.add($MobEffects.INVISIBILITY, 600, 0, false, false)
+    } catch (error) {
+      if (!timedWarned) {
+        timedWarned = true
+        console.warn('[thiefbell] potionEffects.add 不接受定时隐身，改用 effect give 命令: ' + error)
+      }
+      ctx.commandSucceeds('effect give @s minecraft:invisibility 30 0 true')
+    }
+  }
+
+  // 清除 32 格内生物对佩戴者的当前仇恨与目标，并把追击范围压到最短。
+  // 同时清掉原版受伤/报复记忆，让它们更快丢失仇恨。
+  function clearNearbyAggro(ctx, wearer) {
+    const mobs = wearer.level.getEntitiesOfClass($Mob, wearer.getBoundingBox().inflate(32))
+    const seen = {}
+    for (let i = 0; i < mobs.size(); i++) {
+      const mob = mobs.get(i)
+      if (mob === wearer || !mob.isAlive() || mob.isRemoved()) continue
+      const key = mob.getUuid().toString()
+      seen[key] = true
+      ctx.clearAggro(mob, wearer)
+      // CurioAggro.clear 不清原版 lastHurtByPlayer 报复记忆，这里补齐：
+      // 传佩戴者本人 + 0 tick，明确匹配 (Player,int) 重载；传 null 在 26.1 有重载歧义。
+      try { mob.setTarget(null) } catch (error) { }
+      try { mob.setLastHurtByMob(null) } catch (error) { }
+      try { if (wearer instanceof $Player) mob.setLastHurtByPlayer(wearer, 0) } catch (error) { }
+      try { mob.setLastHurtMob(null) } catch (error) { }
+      try { mob.setAggressive(false) } catch (error) { }
+
+      // 追击范围压到 1 格：原值存档，技能结束或离开范围时恢复
+      try {
+        const attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
+        if (attr != null) {
+          if (veilFollowRange[key] == null) veilFollowRange[key] = { mob: mob, value: attr.getBaseValue() }
+          attr.setBaseValue(1)
+        }
+      } catch (error) { }
+    }
+
+    for (const key in veilFollowRange) {
+      if (!seen[key]) restoreFollowRange(key)
+    }
+  }
+
   // 定义命名效果：物品通过 .script('thiefbell:thief_bell_ring') 绑定到这里
   CurioScripts.define('thiefbell:thief_bell_ring', {
     // 伤害结算前调用：潜行且从背后攻击时，造成 2 倍伤害
@@ -288,6 +389,25 @@
     equipmentModifiers(ctx) {
       const wearer = ctx.entity()
       const hasFx = wearer.entityTags().contains('thiefbell_sneak_fx')
+      const now = worldTick(wearer)
+      const active = veilActive(wearer)
+
+      // 主动隐身生效期间：不再叠加潜行的无限隐身，按 5 tick 限频清除附近仇恨。
+      if (active) {
+        if (hasFx) {
+          wearer.removeEffect($MobEffects.BLINDNESS)
+          wearer.removeTag('thiefbell_sneak_fx')
+        }
+        const key = wearer.getUuid().toString()
+        if (now - (lastAggroClear[key] || 0) >= 5) {
+          clearNearbyAggro(ctx, wearer)
+          lastAggroClear[key] = now
+        }
+        return
+      }
+
+      // 主动隐身已到期或标记残留：清理，继续按普通潜行逻辑处理。
+      if (wearer.entityTags().contains('thiefbell_veil_active')) clearVeil(wearer)
 
       if (wearer.isShiftKeyDown()) {
         // 每 5 tick 重复施加无妨：同等级只会重置时长，不会叠加
@@ -311,6 +431,19 @@
       }
     },
 
+    // 主动技能（默认 V 键）：30 秒隐身 + 立即并持续清除附近生物仇恨。
+    // 冷却由注册脚本的 .activeSkillCooldown(1200) 处理：效果 600 tick，效果结束后再冷却 600 tick（共 60 秒）。
+    onActivate(ctx) {
+      const wearer = ctx.entity()
+      const now = worldTick(wearer)
+      wearer.addTag('thiefbell_veil_active')
+      clearSneakFx(wearer)
+      applyTimedInvisibility(ctx, wearer)
+      clearNearbyAggro(ctx, wearer)
+      lastAggroClear[wearer.getUuid().toString()] = now
+      console.info('[thiefbell] 主动隐身已触发: ' + wearer.getName().getString())
+    },
+
     // 每 20 tick 刷新一次。停止潜行、离开范围或摘下戒指后，旧描边自然到期。
     onTick(ctx) {
       const wearer = ctx.entity()
@@ -327,6 +460,9 @@
           CuriosUtils.setEntityGlow(wearer, target, 0xffffff, 25, 'thiefbell:thief_bell_ring')
         }
       }
+      // 潜行时给 20 格内非玩家生物施加 2 秒失明 III（每 20 tick 刷新）。
+      // 排除玩家，避免形成针对其他玩家的 PvP 控制。
+      ctx.commandSucceeds('effect give @e[type=!player,distance=0.1..20] minecraft:blindness 2 2 true')
     },
 
     // 命中后调用（含致命命中，但致命命中交给 EntityEvents.drops 处理掉落）
@@ -345,8 +481,8 @@
 
       tryDropMobLoot(wearer, target)
 
-      // 15%：随机击落目标一件携带物（盔甲、主副手、村民/女巫手持物等）
-      if (Math.random() < 0.15) {
+      // 50%：随机击落目标一件携带物（盔甲、主副手、村民/女巫手持物等）
+      if (Math.random() < 0.5) {
         dropCarriedItem(target)
       }
 
