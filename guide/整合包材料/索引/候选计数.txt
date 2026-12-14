@@ -2,8 +2,11 @@
  240 twilightforest
  233 anvilcraft
  194 thaumaturge
+ 170 regions_unexplored
+ 158 macabre
  126 natures_spirit
  114 usefulfood
+ 107 biomesoplenty
   99 upfall
   98 thaumaturgetinker
   73 aquaculture
@@ -16,6 +19,7 @@
   22 forgottenrelics
   19 waystones
    7 icys-better-horses
+   6 yungscavebiomes
    5 throwing_disc_backport
    4 going_underground
    3 sophisticatedbackpacks

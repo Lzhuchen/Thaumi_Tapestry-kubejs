@@ -1,0 +1,264 @@
+{
+  "rules": [
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:deleted_mod_element|spawn_maw_template|baal_proj_itm|hollowman_wave|range_attack_wave|wave|limbo_tp|(?:abhorrent|blood_clot|ferrum|plasma|brittle|drenched|dried|soaked|teething|wasted)_(?:boots|chestplate|helmet|leggings|armor_boots|armor_chestplate|armor_helmet|armor_leggings|axe|hoe|pickaxe|shovel|sword|dagger|mace|spear)|blood_cloth_dagger|dired_shovel|(?:baal|gargamaw|gomoria|morphegor|valamon)_armor_(?:boots|chestplate|helmet|leggings)|(?:baal|gargamaw|gomoria|morphegor|valamon)_(?:pack|trophy)|skinsuit_(?:boots|chestplate|helmet|leggings)|symbiotic_armor_(?:boots|chestplate|helmet|leggings)|(?:drenched|dried|teething|wasted)_stick|.*_spawn_egg|blaster|bonecrusher|bonedagger|carver|chanisword|crippler|doubleslit|fearmonger|gauge|gorescythe|grossbow|hemorrhage_sword|marrow_wings|mawshield|moistdrinker|needle|pump|rageblade|salivating_shears|shorgan|sideye|spearplunder|stagnant_arms|the_cleave|toothmace|true_gorescythe|tumor_crown|valamon_axe|valamon_gut_whip|valamon_sickle|dash_charm|sacrificial_dirk|sac_dir_[234]|call_from_below|company_from_below|cubeomeat|repulsivecube|dead_cat|everlurking_eye|skin_transfer|sigil_of_disgust|blood_bottle_item|bag_of_gore|small_sack|medium_sack|big_sack|gumbomb|abhorrent_turret|altar_messiah|carving_cancer|grafted_catalyst|grinning_furnace|prayer_altar|toothy_chest)$",
+      "category": "排除",
+      "rarity": "待核实",
+      "traits": "成品武器、盔甲、升级套装包、首领奖杯、刷怪蛋、功能方块、囊袋、消耗性投掷物、木棍别名或 MCreator 废弃占位 ID（deleted_mod_element）。",
+      "uses": "不作为饰品配方原料；其中地牢基础武器仅用于本模组内与首领之心升级为终阶武器，deleted_mod_element 严禁写入配方。",
+      "basis": "macabre 静态索引与代码检查显示上述条目为成品装备/功能器具、刷怪蛋或遗留占位元素；详见 macabre:baal_cursed_armor_rec、macabre:hemorrhagesword_rec、macabre:big_sack_rec 等成品配方及 blocks/dun_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^perturbation$",
+      "category": "高级材料",
+      "rarity": "极稀有",
+      "traits": "骇怖（Macabre）终局核心物品「扰动」，需集齐全部五位伪先知首领之心与憎恶水晶合成，关联亡神体系。",
+      "uses": "适合作为终局毕业饰品、跨维/渎神/高代价主动技能饰品的顶级唯一核心。",
+      "basis": "本地配方 macabre:perturbation 需同时投入 macabre:baal_heart、gargamaw_heart、gomoria_heart、morphegor_heart、valamon_heart 与 macabre:abhorrent；代码引用见 MacabreDeadGod。进入深坑前置 macabre:sac_dir_rec 需下界合金锭。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:dead_god_egg|dead_god_egg_cracked)$",
+      "category": "高级材料",
+      "rarity": "极稀有",
+      "traits": "亡神之卵及其裂开形态，属于骇怖模组亡神主题终局遗物（放置后随三个月相/三日周期演化）。",
+      "uses": "仅适合作为终局纪念或超高门槛饰品核心；选用前请先在游戏内核实生存获取途径。",
+      "basis": "静态资源无 JSON 掉落表，代码注册与演化逻辑见 MacabreDeadGodEgg（含 THREE_DAYS 孵化至 dead_god_egg_cracked）；具体生存获取方式待游戏内核验。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:baal|gargamaw|gomoria|morphegor|valamon)_heart$",
+      "category": "高级材料",
+      "rarity": "极稀有",
+      "traits": "深坑五大伪先知首领（巴力、加加莫、戈莫里亚、莫菲戈尔、瓦拉蒙）各自专属的首领之心，对应鲜血、腐溃、腐朽、分裂与裂骨主题。",
+      "uses": "适合作为高阶或终局主题饰品的核心（如吸血/大出血、酸蚀抗性、召唤、分身机动、重击破甲），按首领主题区分。",
+      "basis": "macabre 无 entities JSON 掉落表，首领掉落由代码 *EntityDiesProcedure 处理（Baal/Gargamaw/Gomoria/Morphegor/ValamonEntityDiesProcedure）；每颗心脏均参与对应 cursed_armor_rec、专属首领武器配方及终局配方 macabre:perturbation。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^rootofinfestation$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "寄生之根，击杀深坑关键强敌「空洞之人」获得的血肉仪式触媒，用于唤醒五大伪先知伪像。",
+      "uses": "适合作为血肉、寄生、诅咒召唤或首领前置阶段饰品的核心/关键触媒。",
+      "basis": "代码引用见 TheHollowManEntityDiesProcedure 及各 *SpawnerRightClickedOnEntityProcedure；进度 advancements.ach_2 指向击杀空洞之人；配方用于 macabre:abhorrent_turret_rec、comfrobelrec、dead_cat_recipe、prayer_rec、repulsivecuberec 等。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:black_chalk|tabula_rasa)$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "亡神/暗影关联的仪式媒介（黑粉笔与素心白板），黑粉笔可单步合成为素心白板。",
+      "uses": "适合作为禁忌仪式、重置/净化、暗影或秘术跨模组联动饰品的高阶触媒。",
+      "basis": "静态配方 macabre:tabula_rasa 由 macabre:black_chalk 合成；代码引用见 MacabreDeadGod 与 ShadowEntity。实际掉率待游戏内核实。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:crystalized_blood|cracked_crystalized_blood)$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "献祭短剑仪式与深坑维度传送关联的结晶之血。",
+      "uses": "适合作为跨维穿梭、血祭触发或濒死复活主题饰品的特殊核心；实际消耗与再生方式建议游戏内核对。",
+      "basis": "静态资源无合成配方，代码引用见 SacDir4RightclickedProcedure 与 MacabreDimensionItems。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:abhorrent|abhorrent_block)$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "深坑高阶矿物憎恶水晶及其储存块，用于整套憎恶装备、憎恶炮塔、憎恶扁果及终局物品扰动。",
+      "uses": "适合作为后下界合金阶段攻防、流血/击晕/穿透战斗饰品或高阶血肉科技的主材料。",
+      "basis": "方块掉落 macabre:blocks/abhorrent_ore→abhorrent，亦见 macabre:blocks/better_ruin_loot 与 macabre:blocks/dun_loot；与 abhorrent_block 可互转（abhorrent_ore_block_recipe / abhorrent_block_ore_recipe），共 20 项使用配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:blood_clot_ingot|blood_clot_block)$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "深坑多步冶炼复合金属结晶血块及其储存块（需粗血块、血浆、古铁锭与固态酸液），也是五套首领诅咒护甲的基底材料。",
+      "uses": "适合作为中高阶血肉锻造、护甲强化或生命代价型饰品的主体金属。",
+      "basis": "本地配方链：macabre:clot（plasma+raw_blood_clot→blood_clot）→ macabre:coat（+ferrum_ingot→coated_ferrum）→ macabre:crystal_blood_ingot（+solid_acid_2→blood_clot_ingot）；亦见 blocks/better_ruin_loot、blocks/dun_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:blood_clot|coated_ferrum)$",
+      "category": "合成材料",
+      "rarity": "稀有",
+      "traits": "结晶血块合成链的中间合金坯料（血块、染血古铁锭）。",
+      "uses": "适合作为血肉冶金或需要多步深坑加工门槛的饰品中间材料。",
+      "basis": "本地配方 macabre:clot 产出 blood_clot，macabre:coat 产出 coated_ferrum；coated_ferrum 亦出现在 macabre:blocks/ruin_loot 与 macabre:blocks/better_ruin_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:abhorrent_ore|blood_clot_ore|raw_blood_clot)$",
+      "category": "原材料",
+      "rarity": "稀有",
+      "traits": "深坑高阶原矿与粗矿（憎恶矿石、渗血石、粗血块），进入维度本身需下界合金前置。",
+      "uses": "适合作为高阶采掘、血肉胚胎培育或矿脉主题饰品的原生核心投入。",
+      "basis": "本地掉落 macabre:blocks/abhorrent_ore→abhorrent、macabre:blocks/blood_clot_ore→raw_blood_clot；raw_blood_clot 亦见 blocks/ruin_loot、blocks/dun_loot，并用于 macabre:clot 与 embryo_rec_1/2/3。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:construct_embryo|flesh_mass_embryo|skinray_embryo)$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "深坑活体胚胎制品（构装体、肉团、皮鳐），汇总死亡精华、粗血块及整套骨骼或脏器合成。",
+      "uses": "适合作为召唤物、坐骑强化、共生/再生或生物炼成主题饰品的复合核心。",
+      "basis": "本地配方 macabre:embryo_rec_1→construct_embryo、embryo_rec_2→flesh_mass_embryo、embryo_rec_3→skinray_embryo，均消耗 mortis_essence 与 raw_blood_clot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:ribcage_i|spine_item|skull)$",
+      "category": "高级材料",
+      "rarity": "稀有",
+      "traits": "裂开的骨骼部位（肋骨笼、脊柱、头骨），用于合成构装体胚胎等活体骨骼构造。",
+      "uses": "适合作为亡灵/骸骨护盾、荆棘反伤或构装召唤主题饰品的稀有副核心。",
+      "basis": "代码引用显示 ribcage_i 与 spine_item 关联 GargamawEntityDiesProcedure、ValamonEntityDiesProcedure；三者均进入配方 macabre:embryo_rec_1（skull 获取途径建议游戏内核实）。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^abhorrent_flatfruit$",
+      "category": "合成材料",
+      "rarity": "稀有",
+      "traits": "以憎恶水晶与憎恶水晶块包裹扁果制成的强化血肉果实（含 #minecraft:meat 标签）。",
+      "uses": "适合作为强效恢复、狂暴增益或高成本消耗转化类饰品的催化副料。",
+      "basis": "本地配方 macabre:abhorrent_flatfruit_rec 消耗 abhorrent、abhorrent_block 与 flatcap_fruit；亦见 macabre:blocks/better_ruin_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:ferrum_ingot|ferrum_block|plasma|tough_plasma|fat|fat_block)$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "深坑基础冶炼资源及其储存块（古铁、血浆、脂肪）。注意 macabre:plasma 带有 #c:gems/lapis 标签。",
+      "uses": "适合作为深坑主题常规饰品、血肉工具与酸液/凝血加工链的金属、宝石或油脂基材。",
+      "basis": "本地掉落与冶炼/酸洗配方：ferrum_ore_smelting / aci_ferr→ferrum_ingot；plasma_ore_smelting / aci_plasma→plasma；fat_ore_smelting / aci_fat→fat；均见 blocks/ruin_loot、better_ruin_loot 或 dun_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:ferrum_ore|raw_ferrum|plasma_ore|raw_plasma|fat_ore)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "深坑常规原矿与粗矿（古铁矿石、粗古铁、石化血浆、粗血浆、渗油脂肪），可经熔炼或灼热酸液提纯。",
+      "uses": "适合作为维度采矿副产物或原生矿物主题饰品的基础投入。",
+      "basis": "本地掉落 macabre:blocks/ferrum_ore→raw_ferrum、blocks/plasma_ore→raw_plasma、blocks/fat_ore→fat；粗矿亦见 macabre:blocks/dun_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:solid_acid|scorching_acid|solid_acid_2)$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "深坑酸液催化系列（惰性酸液→灼热酸液→固态酸液），用于替代熔炼酸洗矿石/血肉，并合成结晶血块。",
+      "uses": "适合作为腐蚀、破甲、酸蚀免疫或炼金溶解主题饰品的化学触媒。",
+      "basis": "solid_acid 见 blocks/ruin_loot 及 MacabreTrader；macabre:aci_rec（fat+solid_acid→scorching_acid）用于 10 项酸洗/转化配方；macabre:solidacid_rec（ferrum_ingot+scorching_acid→solid_acid_2）用于 crystal_blood_ingot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^mortis_essence$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "死亡精华（模组机制：右键可朝视线方向传送），由枯死原木合成并用于三类胚胎与停滞双臂配方。",
+      "uses": "适合作为短距位移、凋零/死亡魔法或灵体机动主题饰品的精华副料。",
+      "basis": "本地配方 macabre:deadwood_rec（dead_log→mortis_essence），亦见 macabre:blocks/better_ruin_loot；用于 macabre:embryo_rec_1/2/3 与 arms_recipe。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:fatty_maw|limb_splitter_fur|loose_sinew|marauder_powder|marrow_feather|scalper_jaw|fernrot_item|blindbaloon_item)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "深坑特定敌对生物的专属身体素材（巨颚、毛皮、肌腱、粉末、骨髓羽毛、下颌、腐蕨叶、盲眼气球头颅）。",
+      "uses": "适合作为对应生态怪物特征饰品的特色材料（如冲刺、滑翔、囊袋扩容、嗅觉/感知或毛皮防护）。",
+      "basis": "实体掉落由代码处理（FattyEntity、LimbsplitterEntity、LooseEntity、MarauderEntity、MarrowEntity、ScalperEntity/DesertWormEntity、FernrotEntity、BlindballoonEntity）；多数亦见 blocks/better_ruin_loot 或 MacabreTrader。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:brain|eye|flesh|heart|intestines|kidneys|liver|lungs|stomach|skin_tissue|tooth|gums_item)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "深坑通用脏器、组织与牙齿素材（大多带 #minecraft:meat 标签）；skin_tissue 用于 17 项合成与皮囊修补。",
+      "uses": "适合作为血肉主题、生命偷取、饱食度联动、视野/狂乱或解剖祭坛配方的常规原料。",
+      "basis": "大量出现在 macabre:blocks/ruin_loot、better_ruin_loot、dun_loot 及牙齿/牙龈方块掉落（如 blocks/teeth→tooth、gum_recipe→gums_item），并由各类生物死亡代码产出。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^bone$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "深坑基础裂骨素材（带 #macabre:sticks 标签），充当该维度木棍与骸骨通用骨架，进入 77 项配方。",
+      "uses": "适合作为深坑风格武器/饰品的通用骨架或连接件。",
+      "basis": "本地配方 macabre:soaked_stick_recipe、teething_stick_recipe 产出，亦见 blocks/dungeon_walls_teeth、blocks/teething_roots 及全部三档 ruin/dun 战利品罐。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:bloodloaf|grilled_flesh|brain_soup|eyeball_cocktail|heartburger)$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "深坑加工料理与血肉食物（均带 #minecraft:meat 标签），组合多种脏器或枯萎植物制成。",
+      "uses": "适合作为嗜血饱食、药剂/烹饪联动或趣味进食触发型饰品的副料。",
+      "basis": "本地配方 bloodloaf_rec / bloodloafrec_2、aci_flesh、brainsoup_rec、eyeball_cocktail_rec、heartburger_rec；grilled_flesh 亦见 blocks/better_ruin_loot。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:flatcap_fruit|horn_fruit|toothcarrot|wormyummy)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "深坑原生可采集果实、根茎与蠕虫食材（扁果用于合成憎恶扁果）。",
+      "uses": "适合作为深坑生态采集、毒抗/消化或轻度恢复主题饰品的基础副料。",
+      "basis": "本地掉落 blocks/flatcap*→flatcap_fruit、blocks/teethcarrot→toothcarrot；wormyummy 见 blocks/better_ruin_loot 与 dun_loot；horn_fruit 见 SmallHornPlantDestroyedByPlayerProcedure。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:dried|soaked|teething|wasted)_(?:log|wood)$|^(?:slim_|medium_)?dead_log$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "深坑原生木材与枯死原木；枯死原木可逐级合并（细→中→标准）并转化为死亡精华。",
+      "uses": "适合作为暗黑林地、腐朽或维度探索基础饰品的木质基底。",
+      "basis": "本地配方索引含各系列 *_wood_recipe、*_planks 配方及 deadwood_rec_3→deadwood_rec_2→deadwood_rec（产出 mortis_essence）。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": "^(?:brittlestone|hard_stone|gore_sand|gore_quicksand|sand|deadbush|deadflower|pimples|blackheads|gumpop|gum_block)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "进入深坑基础合成链的地形石料、腥血沙与原生表皮/植物采集块。",
+      "uses": "适合作为低权重主题填充料、玻璃/砖石替代底材或胚胎/炸弹主题配方的副料。",
+      "basis": "本地配方确认均有配方输入用途：brittlestone（brittlesmelt/furnacerec）、hard_stone（carvedhardstonerec）、gore_sand/gore_quicksand（glassrec/aci_glass）、deadbush/deadflower（bloodloaf）、pimples/blackheads（embryo_rec_3）、gumpop（gumbomb_recipe）。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": ["macabre"],
+      "pattern": ".*",
+      "category": "排除",
+      "rarity": "待核实",
+      "traits": "深坑建筑方块、木板衍生件、家具陈设或无配方用途的装饰性地表/血肉/植被方块。",
+      "uses": "默认不纳入饰品材料目录；若需特定场景装饰块作为特殊主题配方，可在索引/全部物品线索.jsonl 中另行选取。",
+      "basis": "静态索引显示剩余 macabre 方块缺少配方输入与非方块战利品记录，主要为维度地形、砖石楼梯台阶、木制家具及装饰植被。",
+      "confidence": "中"
+    }
+  ]
+}

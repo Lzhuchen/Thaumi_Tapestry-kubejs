@@ -1,0 +1,424 @@
+{
+  "rules": [
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^rose_quartz_cluster$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "下界玫瑰石英晶簇方块；需精准采集保留本体，常规挖掘（支持时运）掉落玫瑰石英碎块。",
+      "uses": "作为下界晶体原矿采集来源，或直接用于高辨识度的水晶主题饰品配方。",
+      "basis": "世界生成指向 biomesoplenty:crystalline_chasm（configured_feature/large_rose_quartz.json）；掉落表 blocks/rose_quartz_cluster.json 显示精准采集掉本体，#minecraft:cluster_max_harvestables 挖掘基础掉落 4 个 rose_quartz_chunk（受时运加成）。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^rose_quartz_chunk$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "玫瑰石英碎块晶体，带 #minecraft:trim_materials 锻造纹饰材料标签；可压缩合成玫瑰石英块。",
+      "uses": "适合作为下界水晶、共鸣、魔力折射或情感/治愈主题饰品的合成原料。",
+      "basis": "候选索引收录 biomesoplenty:rose_quartz_chunk，由 blocks/rose_quartz_cluster.json 掉落，用于配方 biomesoplenty:rose_quartz_block。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^rose_quartz_block$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "玫瑰石英碎块的压缩方块形态。",
+      "uses": "适合用于提高中阶水晶饰品配方的单次玫瑰石英用量。",
+      "basis": "配方 biomesoplenty:rose_quartz_block 由 biomesoplenty:rose_quartz_chunk 合成，延续碎块的获取层级。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^brimstone$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "下界火山/硫磺群系特征矿物岩块，可进一步加工为硫磺石芽、硫磺石簇与喷气口。",
+      "uses": "适合作为炼金、硫磺、火焰或下界主题饰品的基础矿物原料。",
+      "basis": "世界生成指向 biomesoplenty:erupting_inferno；配方索引显示其用于 biomesoplenty:brimstone_bud、brimstone_cluster、brimstone_fumarole 及硫磺石砖系列。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^dried_salt$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "干燥岩盐矿物块；无精准采集要求（需防爆存活）。",
+      "uses": "适合作为净化、炼金、防腐或盐结晶主题饰品的自然矿物原料。",
+      "basis": "候选索引收录 biomesoplenty:dried_salt，模组内由 BOPBlocks/BOPItems 与 BOPVillagerTrades 引用，掉落表 blocks/dried_salt.json 掉落自身；未在 worldgen/*.json 中检索到直接条目，具体自然产出方式可结合游戏内实测。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^glowworm_silk$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "洞穴发光虫丝，带 #minecraft:trim_materials 标签；挖掘必须使用剪刀。",
+      "uses": "适合作为微光、洞穴、丝绸织物或魔导披风/饰带类饰品原料。",
+      "basis": "世界生成指向 biomesoplenty:glowing_grotto（configured_feature/glowworm_silk.json）；掉落表 blocks/glowworm_silk.json 要求使用 minecraft:shears。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^glowshroom$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "洞穴发光真菌，带 #c:mushrooms 蘑菇标签与四季作物兼容标签。",
+      "uses": "适合作为夜视、荧光、孢子或洞穴炼金系饰品的基础生物材料。",
+      "basis": "世界生成指向 biomesoplenty:glowing_grotto（giant_glowshroom_cave 等 5 项特征）；也可由 blocks/glowshroom_block.json 掉落。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^toadstool$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "自然群系特征真菌，带 #c:mushrooms 标签，可替代原版蘑菇参与炖煮。",
+      "uses": "适合作为林地、毒性、菌类或魔药主题饰品的基础原料。",
+      "basis": "世界生成分布在 coniferous_forest、fungal_jungle 等 7 个群系；参与配方 biomesoplenty:rabbit_stew_from_toadstool，也可由 blocks/toadstool_block.json 掉落。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^burning_blossom$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "炽热特性小型花卉，带 #toughasnails:thermoregulator_heating_fuel 供热燃料标签与 #minecraft:small_flowers 标签。",
+      "uses": "适合作为火焰、抗寒或温度调节主题饰品的植物材料。",
+      "basis": "候选索引收录 biomesoplenty:burning_blossom，具备加热燃料标签并参与 minecraft:suspicious_stew_from_burning_blossom 等配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^icy_iris$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "寒霜特性花卉，带 #toughasnails:thermoregulator_cooling_fuel 降温燃料标签，与火焰花形成冷热对称。",
+      "uses": "适合作为冰霜、抗暑或极光主题饰品的植物材料。",
+      "basis": "世界生成指向 biomesoplenty:auroral_garden（configured_feature/patch_icy_iris.json），带降温燃料与 #minecraft:flowers 标签。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^blood_bucket$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "盛装下界血池液体的铁桶容器，可用于合成血肉方块。",
+      "uses": "适合作为血肉、生命窃取、炼金或暗黑仪式主题饰品的液体原料。",
+      "basis": "世界生成在 biomesoplenty:visceral_heap 生成 blood_lake 与 blood_spring；参与配方 biomesoplenty:flesh。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^spider_egg$",
+      "category": "原材料",
+      "rarity": "稀有",
+      "traits": "蛛巢群系特征生物卵方块，必须使用精准采集获取完整方块。",
+      "uses": "适合作为蛛网、攀爬、剧毒或洞穴狩猎主题饰品的特色原料。",
+      "basis": "世界生成指向 biomesoplenty:spider_nest（configured_feature/spider_egg.json）；掉落表 blocks/spider_egg.json 要求 minecraft:silk_touch ≥ 1。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^wispjelly$",
+      "category": "原材料",
+      "rarity": "稀有",
+      "traits": "末地珊瑚礁群系特征浮灵凝胶，必须使用精准采集获取。",
+      "uses": "适合作为末地、灵质、漂浮或奥术凝露主题的中高阶饰品原料。",
+      "basis": "世界生成指向 biomesoplenty:end_reef（configured_feature/wispjelly.json）；掉落表 blocks/wispjelly.json 要求 minecraft:silk_touch ≥ 1。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^enderphyte$",
+      "category": "原材料",
+      "rarity": "稀有",
+      "traits": "末地荒野群系特征植被，可与末地石合成覆藻末地石。",
+      "uses": "适合作为末地生态或空间主题饰品的植物原料。",
+      "basis": "世界生成指向 biomesoplenty:end_wilds（configured_feature/patch_enderphytes.json）；参与配方 biomesoplenty:algal_end_stone。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^liquid_null_bucket$",
+      "category": "合成材料",
+      "rarity": "稀有",
+      "traits": "盛装末地腐化群系异常流体的铁桶容器（模组语言文件原名为刻意设计的乱码字形，此处记为“空值液桶”以便阅读）。",
+      "uses": "适合作为虚空、异常、裂隙或高阶末地主题饰品的稀有流体原料。",
+      "basis": "世界生成在 biomesoplenty:end_corruption 生成 liquid_null_lake 与 liquid_null_spring；参与配方 biomesoplenty:unmapped_end_stone。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": "^music_disc_wanderer$",
+      "category": "排除",
+      "rarity": "稀有",
+      "traits": "全群系进度奖励音乐唱片，非合成材料。",
+      "uses": "用于唱片机播放或收藏，不纳入饰品原料目录。",
+      "basis": "掉落表 biomesoplenty:advancements/all_biomes 输出，带 #c:music_discs 标签。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "biomesoplenty"
+      ],
+      "pattern": ".*",
+      "category": "排除",
+      "rarity": "常见",
+      "traits": "常规木系（原木、去皮木、木板衍生件、木船、树苗、树叶）、16 色染料花瓣块、普通花卉/野草/芦苇/苔藓/盆栽、沙与砂岩建材及装饰性群系方块。",
+      "uses": "遵循 nature.json 对生物群系模组的精简口径，不作为独立饰品材料收录。",
+      "basis": "候选与配方索引显示剩余条目仅用于基础木工、砂岩切石、单步染料或地形装饰。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^(carnelian_ore|deepslate_carnelian_ore|ruby_ore|(?:tall_)?(?:blue|orange)_crystalite(?:_block|_glass)?|pointed_redstone|white_shroomlight|marrowstone|barley_grass)$",
+      "category": "排除",
+      "rarity": "待核实",
+      "traits": "仅残留于模组 zh_cn.json 中的旧版废弃翻译键，当前 0.7.0+beta4 版本中无对应英文词条、方块状态、物品模型或战利品表。",
+      "uses": "严禁写入整合包配方，避免引用不存在的物品 ID。",
+      "basis": "核对 JAR 包内 en_us.json、blockstates/、items/ 与 loot_table/blocks/，上述条目均不存在。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^cobalt_obsidian$",
+      "category": "排除",
+      "rarity": "待核实",
+      "traits": "带 #c:obsidians/crying 与 #minecraft:needs_diamond_tool 标签的钴化黑曜石，但当前 0.7.0+beta4 包内未检索到群系/特征生成或合成配方。",
+      "uses": "默认排除以防饰品配方无法自然获取；若后续正式版恢复生成或由整合包补配方，可再转入稀有原材料。",
+      "basis": "核对 JAR 包内 worldgen/、recipe/ 及非 datagen 类文件，仅见方块注册与标签声明，无自然生成或合成来源。",
+      "confidence": "中"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^iridescent_ring$",
+      "category": "排除",
+      "rarity": "稀有",
+      "traits": "成品戒指物品，由 3 个金锭与 1 个彩虹水晶簇合成，当前无下游合成用途。",
+      "uses": "属于成品饰品/道具而非合成材料，不纳入材料目录。",
+      "basis": "配方 regions_unexplored:iridescent_ring 输出该物品，对应类为 IridescentRingItem。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^barley$",
+      "category": "原材料",
+      "rarity": "常见",
+      "traits": "可采集野生谷物，熔炼或烟熏可直接制成面包。",
+      "uses": "适合作为农耕、饱食或田园自然系基础饰品的植物原料。",
+      "basis": "世界生成覆盖 9 处平原及结构周边群系标签（configured_feature/patch/barley.json）；参与 barley_smelting 与 barley_smoking 配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^ash$",
+      "category": "原材料",
+      "rarity": "常见",
+      "traits": "荒芜与火山灰喷口群系产出的灰烬方块，带 #c:gravels 与 #regions_unexplored:ash 标签，亦可由火药合成。",
+      "uses": "适合作为灰烬、死寂、火焰余烬或地貌转化主题的基础原料。",
+      "basis": "世界生成关联 ash_vents 等 8 项特征及 14 项群系标签；参与 regions_unexplored:ashen_dirt_from_* 配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^redstone_(bulb|bud)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "红石洞窟与红石深渊群系产出的红石结晶植物/芽体；球晶可烧炼得红石，芽体挖掘掉红石（亦可用红石合成）。",
+      "uses": "适合作为红石感知、脉冲、充能或地下矿脉主题饰品原料。",
+      "basis": "世界生成指向 regions_unexplored:redstone_abyss 与 redstone_caves；redstone_bulb 参与熔炼/高炉返还红石配方，blocks/redstone_bud.json 掉落红石。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^raw_redstone_block$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "带 #minecraft:redstone_ores 标签的粗红石矿块；自然生成于红石尖柱特征，也可由 4 个红石合成并烧炼返还红石。",
+      "uses": "适合作为充能矿石或红石类饰品的压缩原料。",
+      "basis": "候选索引收录 regions_unexplored:raw_redstone_block；参与 raw_redstone_block 合成及熔炼/高炉返还红石配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^overgrown_bone_block$",
+      "category": "合成材料",
+      "rarity": "较常见",
+      "traits": "覆盖闪烁菌岩的骨块，带 #c:storage_blocks/bone_meal 标签，可分解为骨粉。",
+      "uses": "适合作为下界遗骸、骨质或生机腐殖主题饰品的复合原料。",
+      "basis": "候选索引收录 regions_unexplored:overgrown_bone_block；由 minecraft:bone_block 与 regions_unexplored:glistering_nylium 合成（glistering_nylium 见于 RuNetherFeatures），可分解为骨粉。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^(hanging_earlight_fruit|duskmelon_slice|salmonberry)$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "群系限定可采集果蔬切片与浆果（悬垂耳灯果、鲑莓带 #c:foods/fruit 标签），对应模组特色下界/荒漠/红木群系。",
+      "uses": "适合作为自然续航、回复、探索收集或群系巡礼类饰品的食材原料。",
+      "basis": "掉落与世界生成分别对应：hanging_earlight_fruit 来自下界 blackstone_basin 的 hanging_earlight；duskmelon_slice 来自 ancient_delta 的 duskmelon；salmonberry 来自 redwoods/sparse_redwoods 的 salmonberry_bush。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^(blue|green|pink|yellow)_bioshroom$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "四色生物发光蘑菇，带 #c:mushrooms 与 #regions_unexplored:bioshrooms 标签（蓝/绿/粉见于洞穴与林地，黄见于下界毒菌下层林）。",
+      "uses": "适合作为发光、荧光、孢子、染色或微光炼金主题饰品的真菌原料。",
+      "basis": "世界生成覆盖 cave_bioshrooms、bioshroom_caves、fungal_fen 及下界 mycotoxic_undergrowth；参与对应 bioshroom_block、tall_*_bioshroom 与 viridescent_nylium 配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^mycotoxic_mushrooms$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "下界毒菌下层林群系产出的毒菌蘑菇，带 #c:mushrooms 标签。",
+      "uses": "适合作为抗毒、剧毒或下界真菌主题饰品的生物原料。",
+      "basis": "世界生成指向下界 regions_unexplored:mycotoxic_undergrowth（nether/patch/mycotoxic_mushrooms.json）；参与 viridescent_nylium 配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^prismarite_cluster$",
+      "category": "原材料",
+      "rarity": "稀有",
+      "traits": "彩虹裂缝洞穴群系限定的虹彩水晶簇，带 #c:gems、#minecraft:trim_materials 与 #regions_unexplored:prismarite_crystals 标签。",
+      "uses": "适合作为棱镜、虹光、折射、奥术宝石或高辨识度洞穴主题饰品的核心宝石原料。",
+      "basis": "候选索引收录 regions_unexplored:prismarite_cluster；世界生成仅指向 regions_unexplored:prismachasm；用于 large_prismarite_cluster、hanging_prismarite、prismaglass 与 iridescent_ring 配方。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": "^(large_prismarite_cluster|hanging_prismarite)$",
+      "category": "合成材料",
+      "rarity": "稀有",
+      "traits": "彩虹水晶簇的叠加加工形态（大型为 2 枚合成、悬垂为 3 枚合成），均带 #c:gems 与 #regions_unexplored:prismarite_crystals 标签。",
+      "uses": "适合提高彩虹水晶在饰品配方中的用量，或用于合成彩虹玻璃。",
+      "basis": "候选索引收录上述两项，分别由配方 regions_unexplored:large_prismarite_cluster 与 hanging_prismarite 从 prismarite_cluster 合成，均可用于 prismaglass。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "regions_unexplored"
+      ],
+      "pattern": ".*",
+      "category": "排除",
+      "rarity": "常见",
+      "traits": "常规木系与菌柄系（原木、去皮木、木板、染色木板、木船、树枝、灌木、树苗、树叶）、白垩/泥炭/粉砂/草方块地形与建材、雪铃花及普通染料花卉野草。",
+      "uses": "遵循 nature.json 对生物群系模组的精简口径，不作为独立饰品材料收录。",
+      "basis": "候选与配方索引显示剩余条目主要用于建筑木工、石材切石、单步染料或自然景观装饰。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "yungscavebiomes"
+      ],
+      "pattern": "^prickly_peach$",
+      "category": "原材料",
+      "rarity": "较常见",
+      "traits": "失落洞穴群系刺桃仙人掌产出的可食用果实（定位对标 ecologics:prickly_pear）。",
+      "uses": "适合作为沙漠洞穴、续航或自然采集主题饰品的特色食材原料。",
+      "basis": "候选索引收录 yungscavebiomes:prickly_peach；世界生成在 yungscavebiomes:lost_caves 生成 prickly_peach_cactus_patch。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "yungscavebiomes"
+      ],
+      "pattern": "^rare_ice$",
+      "category": "原材料",
+      "rarity": "稀有",
+      "traits": "冰霜洞穴群系冰锥结构中产出的魔幻冰（Enchanted Ice），挖掘必须使用精准采集。",
+      "uses": "适合作为冰霜、减速、滑行或寒境洞穴主题饰品的特色矿物原料。",
+      "basis": "世界生成见于 frosted_caves 的 large_icicle / large_icicle_tilted / small_icicle 特征；掉落表 blocks/rare_ice.json 要求 minecraft:silk_touch ≥ 1。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "yungscavebiomes"
+      ],
+      "pattern": "^(ancient_armor_trim_smithing_template|clock_pottery_sherd|hourglass_pottery_sherd)$",
+      "category": "排除",
+      "rarity": "稀有",
+      "traits": "失落洞穴考古与沙鳄鳖战利品产出的盔甲纹饰锻造模板与纹样陶片。",
+      "uses": "遵循现有目录口径（默认排除锻造模板与装饰陶片）；若后续需将远古沙窟考古物设为稀有饰品信物，可直接从此规则移出。",
+      "basis": "掉落表 yungscavebiomes:archaeology/sand_snapper_loot 等权产出上述三项；模板带 #minecraft:trim_templates 标签且可用钻石与远古砂岩复制，陶片带 #minecraft:decorated_pot_sherds 标签。",
+      "confidence": "高"
+    },
+    {
+      "namespaces": [
+        "yungscavebiomes"
+      ],
+      "pattern": ".*",
+      "category": "排除",
+      "rarity": "常见",
+      "traits": "远古沙/砂岩建筑系列、大理石、石灰华、冰锥/冰盖/冰霜百合、仙人掌植株、刷怪蛋及内部客户端占位键（make_client_item）。",
+      "uses": "属于地形建材、装饰植物、刷怪蛋或内部键，不纳入饰品材料目录。",
+      "basis": "全部物品线索索引共 33 项，剩余条目无独立饰品材料价值或仅用于原版沙子/砂岩等价配方。",
+      "confidence": "高"
+    }
+  ]
+}

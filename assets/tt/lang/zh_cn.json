@@ -1,0 +1,21 @@
+{
+  "item.tt.portent_die": "预兆棱骰",
+  "item.tt.warding_bond_box": "圣契双匣",
+  "item.tt.warding_bond": "圣契同心链",
+  "item.tt.concentration_amulet": "专注护心镜",
+  "item.tt.hunters_mark_brooch": "猎印徽记",
+  "item.tt.bards_lyre": "吟游之琴",
+  "item.tt.wild_magic_ring": "狂野魔潮戒",
+  "item.tt.vicious_mockery_plume": "毒舌羽饰",
+  "item.tt.immovable_buckle": "拟态不动扣",
+  "item.tt.gilded_treasure_bangle": "寻宝金纹镯",
+  "item.tt.bloodrage_fang_gauntlets": "血怒獠牙护手",
+  "effect.tt.arcane_concentration": "奥术专注",
+  "effect.tt.bloodrage": "血怒狂暴",
+  "death.attack.tt.warding_bond_sync": "%1$s替契约同伴吞下了致命伤势",
+  "death.attack.tt.warding_bond_sync.player": "%1$s在替同伴分担来自%2$s的伤势时倒下了",
+  "death.attack.tt.warding_bond_backlash": "%1$s未能承受圣契断裂的反噬",
+  "death.attack.tt.warding_bond_backlash.player": "%1$s随同伴的陨落一同折断于圣契反噬",
+  "death.attack.tt.chaos_bolt": "%1$s被失控的混沌矢撕碎了",
+  "death.attack.tt.chaos_bolt.player": "%1$s被%2$s的混沌矢轰碎了"
+}

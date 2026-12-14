@@ -1,0 +1,21 @@
+{
+  "item.tt.portent_die": "Portent Die",
+  "item.tt.warding_bond_box": "Warding Bond Twin Box",
+  "item.tt.warding_bond": "Warding Bond",
+  "item.tt.concentration_amulet": "Amulet of Concentration",
+  "item.tt.hunters_mark_brooch": "Hunter's Mark Brooch",
+  "item.tt.bards_lyre": "Bard's Lyre",
+  "item.tt.wild_magic_ring": "Ring of Wild Magic Surge",
+  "item.tt.vicious_mockery_plume": "Plume of Vicious Mockery",
+  "item.tt.immovable_buckle": "Buckle of the Immovable Rod",
+  "item.tt.gilded_treasure_bangle": "Gilded Treasure Bangle",
+  "item.tt.bloodrage_fang_gauntlets": "Bloodrage Fang Gauntlets",
+  "effect.tt.arcane_concentration": "Arcane Concentration",
+  "effect.tt.bloodrage": "Bloodrage",
+  "death.attack.tt.warding_bond_sync": "%1$s succumbed to shared wounds from a Warding Bond",
+  "death.attack.tt.warding_bond_sync.player": "%1$s succumbed to shared wounds from %2$s",
+  "death.attack.tt.warding_bond_backlash": "%1$s was shattered by a snapped Warding Bond",
+  "death.attack.tt.warding_bond_backlash.player": "%1$s was shattered by a snapped Warding Bond while fighting %2$s",
+  "death.attack.tt.chaos_bolt": "%1$s was blasted apart by a Chaos Bolt",
+  "death.attack.tt.chaos_bolt.player": "%1$s was blasted apart by %2$s's Chaos Bolt"
+}
