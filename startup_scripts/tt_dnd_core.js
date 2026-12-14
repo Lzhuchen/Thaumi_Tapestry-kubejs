@@ -64,6 +64,11 @@ var ttDnd = (function () {
   var EFFECT_RAGE_ID = Identifier.parse('tt:bloodrage')
   var SYNC_CHANNEL = 'tt:dnd_sync'
   var MARK_GLOW_KEY = 'tt:hunters_mark'
+  var MIMIC_REVEALED_MODEL_ID = Identifier.parse('tt:gilded_treasure_bangle_revealed')
+  var MIMIC_REVEALED_NAME_KEY = 'item.tt.gilded_treasure_bangle_revealed'
+  var MIMIC_REVEALED_NAME_FALLBACK = '贪嘴的拟态怪手镯'
+  var BED_REST_TICKS = 60
+  var MIN_REST_GUARD_TICKS = 200
   var TEMP_SHEEP_TAG = 'tt_dnd_temp_sheep'
   var ANCHOR_RECOVERY_TAG = 'tt_dnd_was_anchored'
   var PERSIST_ROOT = 'PlayerPersisted'
@@ -174,6 +179,7 @@ var ttDnd = (function () {
   var tempSheep = []                // [{ entity, expireAt }]
   var pendingTasks = []             // [{ runAt, fn }]
   var recentDeaths = new Map()      // uuid -> gameTime
+  var bedRestState = new Map()      // uuid -> { ticks, triggered }
 
   // 客户端展示缓存
   var clientState = null
@@ -339,6 +345,27 @@ var ttDnd = (function () {
     return 0
   }
 
+  function overworldDayIndex(level) {
+    if (level == null) return -1
+    try {
+      var ld = level.getLevelData()
+      if (ld != null && typeof ld.getDayTime === 'function') {
+        var dt = Number(ld.getDayTime())
+        if (isFinite(dt) && dt >= 0) return Math.floor(dt / 24000)
+      }
+    } catch (e) {}
+    return -1
+  }
+
+  function canTriggerRest(data, prefix, now, dayIdx) {
+    var lastAt = Number(data.getLongOr(prefix + '_rest_at', 0))
+    var lastDay = Number(data.getLongOr(prefix + '_rest_day', -1))
+    if (lastAt <= 0 || now < lastAt) return true
+    if ((now - lastAt) < MIN_REST_GUARD_TICKS) return false
+    if (dayIdx >= 0 && lastDay >= 0 && dayIdx !== lastDay) return true
+    return (now - lastAt) >= 24000
+  }
+
   function postHealthDamage(event) {
     if (typeof event.getHealthDamage === 'function') return Number(event.getHealthDamage())
     if (typeof event.getOriginalDamage === 'function') return Number(event.getOriginalDamage())
@@ -417,8 +444,44 @@ var ttDnd = (function () {
     deliverChat(player, Component.literal(text).withColor(color || 0xFFFFFF))
   }
 
+  function getLevelPlayers(level) {
+    var out = []
+    if (level == null) return out
+    var targetDim = dimId(level)
+    try {
+      var srv = level.getServer()
+      if (srv != null) {
+        var all = srv.getPlayerList().getPlayers()
+        var i
+        var p
+        for (i = 0; i < all.size(); i++) {
+          p = all.get(i)
+          if (!(p instanceof ServerPlayer)) continue
+          if (p.level === level || (targetDim && dimId(p.level) === targetDim)) {
+            out.push(p)
+          }
+        }
+        return out
+      }
+    } catch (e) {
+      logThrottled('getLevelPlayers', '读取服务端玩家列表失败: ' + e)
+    }
+    try {
+      var lp = level.players
+      if (lp != null && typeof lp.size === 'function') {
+        var j
+        var q
+        for (j = 0; j < lp.size(); j++) {
+          q = lp.get(j)
+          if (q instanceof ServerPlayer) out.push(q)
+        }
+      }
+    } catch (e2) {}
+    return out
+  }
+
   function broadcastNear(level, center, radius, text, color) {
-    var players = level.players()
+    var players = getLevelPlayers(level)
     var r2 = radius * radius
     var cx = center.x()
     var cy = center.y()
@@ -426,9 +489,8 @@ var ttDnd = (function () {
     var comp = Component.literal(text).withColor(color || 0xFFFFFF)
     var i
     var p
-    for (i = 0; i < players.size(); i++) {
-      p = players.get(i)
-      if (!(p instanceof ServerPlayer)) continue
+    for (i = 0; i < players.length; i++) {
+      p = players[i]
       if (p.distanceToSqr(cx, cy, cz) <= r2) {
         deliverChat(p, comp)
       }
@@ -540,6 +602,30 @@ var ttDnd = (function () {
     }
   }
 
+  function getStackComponent(stack, compType) {
+    if (stack == null || stack.isEmpty()) return null
+    try {
+      var comps = stack.getComponents()
+      return comps != null ? comps.get(compType) : null
+    } catch (e) {
+      logThrottled('getStackComponent', '读取物品组件失败: ' + e)
+      return null
+    }
+  }
+
+  function componentValueMatches(actual, expected) {
+    if (actual == null && expected == null) return true
+    if (actual == null || expected == null) return false
+    if (actual === expected) return true
+    try {
+      if (Boolean(actual.equals(expected))) return true
+    } catch (e) {}
+    try {
+      if (String(actual.toString()) === String(expected.toString())) return true
+    } catch (e2) {}
+    return false
+  }
+
   function writeStackTag(stack, tag) {
     if (stack == null || stack.isEmpty()) return false
     var err1 = null
@@ -549,14 +635,11 @@ var ttDnd = (function () {
     } catch (e1) {
       err1 = e1
     }
-    try {
-      var patch = DataComponentPatch.builder().set(DataComponents.CUSTOM_DATA, CustomData.of(tag)).build()
-      stack.applyComponents(patch)
+    if (setStackComponent(stack, DataComponents.CUSTOM_DATA, CustomData.of(tag))) {
       return true
-    } catch (e2) {
-      logThrottled('writeStackTag', '写入 CUSTOM_DATA 失败: ' + err1 + ' | fallback: ' + e2)
-      return false
     }
+    logThrottled('writeStackTag', '写入 CUSTOM_DATA 失败: ' + err1)
+    return false
   }
 
   function hasStackComponent(stack, compType) {
@@ -570,16 +653,83 @@ var ttDnd = (function () {
     }
   }
 
+  var SIG_COMP_SET = 'set(net.minecraft.core.component.DataComponentType,java.lang.Object)'
+  var SIG_APPLY_PATCH_VAL = 'applyComponentsAndValidate(net.minecraft.core.component.DataComponentPatch)'
+  var SIG_APPLY_PATCH = 'applyComponents(net.minecraft.core.component.DataComponentPatch)'
+  var SIG_MAP_APPLY_PATCH = 'applyPatch(net.minecraft.core.component.DataComponentPatch)'
+
+  function buildSingleComponentPatch(compType, value, errs) {
+    var b = DataComponentPatch.builder()
+    try {
+      return b[SIG_COMP_SET](compType, value).build()
+    } catch (ep1) {
+      errs.push('patch(sig): ' + ep1)
+    }
+    try {
+      return DataComponentPatch.builder().set(compType, value).build()
+    } catch (ep2) {
+      errs.push('patch(plain): ' + ep2)
+    }
+    return null
+  }
+
   function setStackComponent(stack, compType, value) {
     if (stack == null || stack.isEmpty()) return false
+    var errs = []
+    var comps = null
     try {
-      var patch = DataComponentPatch.builder().set(compType, value).build()
-      stack.applyComponents(patch)
-      return true
-    } catch (e) {
-      logThrottled('setStackComponent', '写入物品组件失败: ' + e)
-      return false
+      comps = stack.getComponents()
+    } catch (ec) {
+      errs.push('getComponents: ' + ec)
     }
+    // 禁止直接经 ItemStack 调用 set/kjs$set：KubeJS 26.1.2-8.0.8 会路由到 DataComponentAccessor 并抛出
+    // 不可被 Rhino try/catch 捕获的 JVM Error (IncompatibleClassChangeError: ItemStack.kjs$self)
+    // Tier 1 & 2: 直接写入底层 PatchedDataComponentMap（原生类无 MutableDataComponentHolder 混入冲突）
+    if (comps != null) {
+      try {
+        comps[SIG_COMP_SET](compType, value)
+        if (componentValueMatches(getStackComponent(stack, compType), value)) return true
+        errs.push('T1(comps.set sig): 回读未生效')
+      } catch (e1) {
+        errs.push('T1(comps.set sig): ' + e1)
+      }
+      try {
+        comps.set(compType, value)
+        if (componentValueMatches(getStackComponent(stack, compType), value)) return true
+        errs.push('T2(comps.set): 回读未生效')
+      } catch (e2) {
+        errs.push('T2(comps.set): ' + e2)
+      }
+    }
+    // Tier 3–5: DataComponentPatch 补丁应用（优先底层 PatchedDataComponentMap#applyPatch，再回退 ItemStack 补丁方法）
+    var patch = buildSingleComponentPatch(compType, value, errs)
+    if (patch != null) {
+      if (comps != null) {
+        try {
+          comps[SIG_MAP_APPLY_PATCH](patch)
+          if (componentValueMatches(getStackComponent(stack, compType), value)) return true
+          errs.push('T3(comps.applyPatch): 回读未生效')
+        } catch (e3) {
+          errs.push('T3(comps.applyPatch): ' + e3)
+        }
+      }
+      try {
+        stack[SIG_APPLY_PATCH_VAL](patch)
+        if (componentValueMatches(getStackComponent(stack, compType), value)) return true
+        errs.push('T4(applyComponentsAndValidate): 回读未生效')
+      } catch (e4) {
+        errs.push('T4(applyComponentsAndValidate): ' + e4)
+      }
+      try {
+        stack[SIG_APPLY_PATCH](patch)
+        if (componentValueMatches(getStackComponent(stack, compType), value)) return true
+        errs.push('T5(applyComponents): 回读未生效')
+      } catch (e5) {
+        errs.push('T5(applyComponents): ' + e5)
+      }
+    }
+    logThrottled('setStackComponent_' + String(compType), '写入物品组件全部路径失败 (' + compType + '): ' + errs.join(' | '))
+    return false
   }
 
   function readPersist(player) {
@@ -916,16 +1066,50 @@ var ttDnd = (function () {
     return null
   }
 
-  function findEntityInDim(server, dimKey, entityUuidStr) {
-    if (server == null || !dimKey || !entityUuidStr) return null
+  function findLevelByDim(server, dimKey) {
+    if (server == null || !dimKey) return null
     try {
       var levelKey = ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimKey))
-      var level = server.getLevel(levelKey)
-      if (level == null) return null
-      return level.getEntity(UUID.fromString(entityUuidStr))
+      var lvl = server.getLevel(levelKey)
+      if (lvl != null) return lvl
     } catch (e) {
-      return null
+      logThrottled('findLevelByDim', '按 ResourceKey 查找维度失败 (' + dimKey + '): ' + e)
     }
+    try {
+      var it = server.getAllLevels().iterator()
+      var cand
+      while (it.hasNext()) {
+        cand = it.next()
+        if (dimId(cand) === dimKey) return cand
+      }
+    } catch (e2) {
+      logThrottled('findLevelByDimAll', '遍历服务端维度列表失败 (' + dimKey + '): ' + e2)
+    }
+    return null
+  }
+
+  function findEntityInDim(server, dimKey, entityUuidStr, targetId) {
+    if (server == null || !dimKey || (!entityUuidStr && (targetId == null || targetId < 0))) return null
+    var level = findLevelByDim(server, dimKey)
+    if (level == null) return null
+    if (targetId != null && targetId >= 0) {
+      try {
+        var byId = level['getEntity(int)'](targetId)
+        if (byId != null && (!entityUuidStr || entityUuid(byId) === entityUuidStr)) {
+          return byId
+        }
+      } catch (e1) {
+        logThrottled('findEntityById', '按实体 ID 查找失败 (' + targetId + '): ' + e1)
+      }
+    }
+    if (entityUuidStr) {
+      try {
+        return level['getEntity(java.util.UUID)'](UUID.fromString(entityUuidStr))
+      } catch (e2) {
+        logThrottled('findEntityByUuid', '按实体 UUID 查找失败 (' + entityUuidStr + '): ' + e2)
+      }
+    }
+    return null
   }
 
   // ===== 02. 圣契同心链：配对刷新与死亡连带 =====
@@ -1185,12 +1369,32 @@ var ttDnd = (function () {
     var m = marks.get(uuid)
     if (m == null) return null
     marks.delete(uuid)
+    var ref = m.targetRef
+    m.targetRef = null
     if (player != null) {
-      var target = findEntityInDim(server || player.level.getServer(), m.dim, m.targetUuid)
-      if (target != null) {
+      var srv = server || (player.level != null ? player.level.getServer() : null)
+      var found = findEntityInDim(srv, m.dim, m.targetUuid, m.targetId)
+      var cands = []
+      if (found != null) cands.push(found)
+      if (ref != null && ref !== found) {
+        var sameId = false
         try {
-          CuriosUtils.clearEntityGlow(player, target, MARK_GLOW_KEY)
-        } catch (e) {}
+          sameId = found != null && Number(ref.getId()) === Number(found.getId())
+        } catch (ei) {}
+        if (!sameId) cands.push(ref)
+      }
+      var i
+      var clearedAny = false
+      for (i = 0; i < cands.length; i++) {
+        try {
+          CuriosUtils.clearEntityGlow(player, cands[i], MARK_GLOW_KEY)
+          clearedAny = true
+        } catch (e) {
+          logThrottled('markGlowClear', '清除猎印描边失败: ' + e)
+        }
+      }
+      if (!clearedAny && cands.length === 0) {
+        logThrottled('markGlowMissing', '清除猎印描边时未定位到目标实体 (' + m.targetName + ')，将由 60 秒服务端描边上限兜底过期。')
       }
     }
     return m
@@ -1234,14 +1438,18 @@ var ttDnd = (function () {
     markWindows.delete(uuid)
     marks.set(uuid, {
       targetUuid: entityUuid(target),
+      targetId: Number(target.getId()),
+      targetRef: target,
       targetName: name,
       dim: dimId(player.level),
       expireAt: now + 1200,
       dist: dist
     })
     try {
-      CuriosUtils.setEntityGlow(player, target, 0xDC143C, 0, MARK_GLOW_KEY)
-    } catch (e) {}
+      CuriosUtils.setEntityGlow(player, target, 0xDC143C, 1200, MARK_GLOW_KEY)
+    } catch (e) {
+      logThrottled('markGlowSet', '设置猎印描边失败: ' + e)
+    }
     playSound(player.level, player.getX(), player.getY() + 1.1, player.getZ(), safeSound('ARROW_HIT_PLAYER'), 0.75, 0.75)
     sendActionBar(player, '已标记猎物：' + name + '（60 秒 · 伤害 +20% / 其他 -15%）', 0xEF4444)
     syncClient(player)
@@ -1263,7 +1471,7 @@ var ttDnd = (function () {
     }
 
     var level = player.level
-    var players = level.players()
+    var players = getLevelPlayers(level)
     var nearby = []
     var anyHurt = Number(player.getHealth()) < Number(player.getMaxHealth()) - 0.001
     var px = player.getX()
@@ -1271,8 +1479,8 @@ var ttDnd = (function () {
     var pz = player.getZ()
     var i
     var other
-    for (i = 0; i < players.size(); i++) {
-      other = players.get(i)
+    for (i = 0; i < players.length; i++) {
+      other = players[i]
       if (other === player || !isServerPlayer(other) || !other.isAlive()) continue
       if (other.distanceToSqr(px, py, pz) <= 100.0) {
         nearby.push(other)
@@ -1587,10 +1795,14 @@ var ttDnd = (function () {
     playSound(level, player.getX(), player.getY() + 1.2, player.getZ(), safeSound('NOTE_BLOCK_BIT'), 0.85, 1.55)
     playSound(level, player.getX(), player.getY() + 1.2, player.getZ(), safeSound('NOTE_BLOCK_BANJO'), 0.75, 1.35)
 
-    var quote = MOCKERY_QUOTES[Math.floor(Math.random() * MOCKERY_QUOTES.length)]
-    broadcastNear(level, player.position(), 20.0, '「' + playerName + ' → ' + targetName + '」' + quote, 0xF0ABFC)
-    if (!target.isAlive()) {
-      broadcastNear(level, player.position(), 20.0, '「' + targetName + ' 被 ' + playerName + ' 活活骂破防了！」', 0xFDE047)
+    try {
+      var quote = MOCKERY_QUOTES[Math.floor(Math.random() * MOCKERY_QUOTES.length)]
+      broadcastNear(level, player.position(), 20.0, '「' + playerName + ' → ' + targetName + '」' + quote, 0xF0ABFC)
+      if (!target.isAlive()) {
+        broadcastNear(level, player.position(), 20.0, '「' + targetName + ' 被 ' + playerName + ' 活活骂破防了！」', 0xFDE047)
+      }
+    } catch (eb) {
+      logThrottled('mockeryBroadcast', '毒舌羽饰播报异常: ' + eb)
     }
 
     // 以佩戴者为中心半径 12 格群嘲敌对与中立生物（排除已驯服宠物与纯被动）
@@ -1692,6 +1904,26 @@ var ttDnd = (function () {
 
   // ===== 09. 贪嘴的拟态怪手镯（计时仅佩戴期间推进，存于 CUSTOM_DATA） =====
 
+  function makeMimicRevealedName() {
+    try {
+      if (typeof Component.translatableWithFallback === 'function') {
+        return Component.translatableWithFallback(MIMIC_REVEALED_NAME_KEY, MIMIC_REVEALED_NAME_FALLBACK)
+      }
+    } catch (e) {}
+    return Component.literal(MIMIC_REVEALED_NAME_FALLBACK)
+  }
+
+  function ensureMimicVisuals(stack) {
+    if (stack == null || stack.isEmpty()) return
+    var wantName = makeMimicRevealedName()
+    if (!componentValueMatches(getStackComponent(stack, DataComponents.ITEM_NAME), wantName)) {
+      setStackComponent(stack, DataComponents.ITEM_NAME, wantName)
+    }
+    if (!componentValueMatches(getStackComponent(stack, DataComponents.ITEM_MODEL), MIMIC_REVEALED_MODEL_ID)) {
+      setStackComponent(stack, DataComponents.ITEM_MODEL, MIMIC_REVEALED_MODEL_ID)
+    }
+  }
+
   function syncBangleAttrs(player, stack, tag) {
     if (!isServerPlayer(player)) return
     if (stack == null) {
@@ -1744,10 +1976,7 @@ var ttDnd = (function () {
         tag.putBoolean('hungry', false)
         tag.putInt('nibble_ticks', 0)
         tag.putBoolean('bitten', false)
-        if (!hasStackComponent(stack, DataComponents.CUSTOM_NAME)) {
-          var mimicName = Component.literal('贪嘴的拟态怪手镯')
-          setStackComponent(stack, DataComponents.CUSTOM_NAME, mimicName.setStyle(mimicName.getStyle().withItalic(false)))
-        }
+        ensureMimicVisuals(stack)
         playSound(player.level, px, py, pz, safeSound('CHEST_OPEN'), 0.75, 1.35)
         playSound(player.level, px, py, pz, safeSound('WOOD_HIT'), 0.6, 1.2)
         sendActionBar(player, '手镯轻轻打了个哈欠，露出了一排整齐的小木牙……', 0xFBBF24)
@@ -1759,6 +1988,7 @@ var ttDnd = (function () {
       return
     }
 
+    ensureMimicVisuals(stack)
     var fed = Number(tag.getIntOr('fed_ticks', 0))
     if (fed > 0) {
       fed = Math.max(0, fed - dt)
@@ -1929,61 +2159,89 @@ var ttDnd = (function () {
     })
   }
 
-  // 1. 主世界睡醒：01 掷 1d20 预兆 + 05 生命骰 +2
-  onNative(Priority.NORMAL, 'entity.player.PlayerWakeUpEvent', event => {
-    var player = event.getEntity()
-    if (!isServerPlayer(player)) return
-    if (event.wakeImmediately() || event.updateLevel()) return
-    if (dimId(player.level) !== 'minecraft:overworld') return
+  function fmtWaitMinSec(ticks) {
+    var sec = Math.max(1, Math.ceil(ticks / 20.0))
+    var m = Math.floor(sec / 60)
+    var s = sec % 60
+    return m > 0 ? (m + ' 分 ' + s + ' 秒') : (s + ' 秒')
+  }
 
-    var now = playerNow(player)
+  function tryTriggerOverworldRest(player, now, fromBedTimer) {
+    if (!isServerPlayer(player)) return
+    if (dimId(player.level) !== 'minecraft:overworld') return
+    var dayIdx = overworldDayIndex(player.level)
     var changed = false
 
     if (isEquipped(player, 'charm', ID.PORTENT)) {
-      var roll = rollDie(20)
-      var type = 'edge'
-      var sub = ''
-      if (roll === 1) type = 'wild'
-      else if (roll <= 6) type = 'bastion'
-      else if (roll <= 11) type = 'edge'
-      else if (roll <= 15) type = 'gale'
-      else if (roll <= 19) {
-        type = 'ward'
-        sub = WARD_SUBS[Math.floor(Math.random() * WARD_SUBS.length)].key
-      } else {
-        type = 'star'
-      }
       var data = readPersist(player)
-      data.putString('portent_type', type)
-      data.putString('portent_sub', sub)
-      data.putInt('portent_roll', roll)
-      data.putLong('portent_exp', now + 24000)
-      writePersist(player, data)
-      applyPortentAttrs(player, now)
+      if (canTriggerRest(data, 'portent', now, dayIdx)) {
+        var roll = rollDie(20)
+        var type = 'edge'
+        var sub = ''
+        if (roll === 1) type = 'wild'
+        else if (roll <= 6) type = 'bastion'
+        else if (roll <= 11) type = 'edge'
+        else if (roll <= 15) type = 'gale'
+        else if (roll <= 19) {
+          type = 'ward'
+          sub = WARD_SUBS[Math.floor(Math.random() * WARD_SUBS.length)].key
+        } else {
+          type = 'star'
+        }
+        data.putString('portent_type', type)
+        data.putString('portent_sub', sub)
+        data.putInt('portent_roll', roll)
+        data.putLong('portent_exp', now + 24000)
+        data.putLong('portent_rest_at', now)
+        data.putLong('portent_rest_day', dayIdx)
+        writePersist(player, data)
+        applyPortentAttrs(player, now)
 
-      var info = describePortent(type, sub)
-      playSound(player.level, player.getX(), player.getY() + 1.0, player.getZ(), safeSound('AMETHYST_BLOCK_CHIME'), 0.85, roll === 20 ? 1.5 : 1.05)
-      var pLine = '【预兆棱骰】d20 = ' + roll + ' · ' + info.name + '（' + info.desc + '）'
-      sendActionBar(player, pLine, info.color)
-      sendChat(player, pLine, info.color)
-      changed = true
+        var info = describePortent(type, sub)
+        playSound(player.level, player.getX(), player.getY() + 1.0, player.getZ(), safeSound('AMETHYST_BLOCK_CHIME'), 0.85, roll === 20 ? 1.5 : 1.05)
+        var pLine = '【预兆棱骰】d20 = ' + roll + ' · ' + info.name + '（' + info.desc + '）'
+        sendActionBar(player, pLine, info.color)
+        sendChat(player, pLine, info.color)
+        changed = true
+      } else if (fromBedTimer) {
+        var lastAt = Number(data.getLongOr('portent_rest_at', 0))
+        var remTicks = Math.max(0, 24000 - (now - lastAt))
+        sendActionBar(player, '【预兆棱骰】本游戏日已占卜过预兆，请待次日或约 ' + fmtWaitMinSec(remTicks) + ' 后再试。', 0xCCCCCC)
+      }
     }
 
     var wearingLyre = isEquipped(player, 'belt', ID.LYRE)
     var lyre = refreshLyreDice(player, now, wearingLyre)
     if (lyre.init && lyre.dice < 4) {
-      var nextDice = Math.min(4, lyre.dice + 2)
       var lData = readPersist(player)
-      lData.putInt('lyre_dice', nextDice)
-      if (nextDice >= 4) lData.putLong('lyre_last', now)
-      writePersist(player, lData)
-      if (wearingLyre) {
-        sendChat(player, '【吟游之琴】一夜休整回复了生命骰（当前 ' + nextDice + ' / 4）。', 0x7AE582)
+      if (canTriggerRest(lData, 'lyre', now, dayIdx)) {
+        var nextDice = Math.min(4, lyre.dice + 2)
+        lData.putInt('lyre_dice', nextDice)
+        if (nextDice >= 4) lData.putLong('lyre_last', now)
+        lData.putLong('lyre_rest_at', now)
+        lData.putLong('lyre_rest_day', dayIdx)
+        writePersist(player, lData)
+        if (wearingLyre) {
+          sendChat(player, '【吟游之琴】短暂休整回复了生命骰（当前 ' + nextDice + ' / 4）。', 0x7AE582)
+        }
+        changed = true
       }
-      changed = true
     }
 
     if (changed) syncClient(player)
+  }
+
+  // 1. 主世界睡醒兜底（兼容瞬睡跳过夜晚的模组；与 3 秒躺床计时通过 bedRestState / canTriggerRest 去重）
+  onNative(Priority.NORMAL, 'entity.player.PlayerWakeUpEvent', event => {
+    var player = event.getEntity()
+    if (!isServerPlayer(player)) return
+    var uuid = entityUuid(player)
+    var rec = bedRestState.get(uuid)
+    bedRestState.delete(uuid)
+    if (rec != null && rec.triggered) return
+    if (event.wakeImmediately() || event.updateLevel()) return
+    if (dimId(player.level) !== 'minecraft:overworld') return
+    tryTriggerOverworldRest(player, playerNow(player), false)
   })
 
   // 2. 捕获减伤前原始伤害（供 03 专注护心镜暗骰使用）
@@ -2380,7 +2638,11 @@ var ttDnd = (function () {
     clearBondAttrs(player)
     applyPortentAttrs(player, now)
     var bangle = getFirstActiveStack(player, 'bracelet', ID.BANGLE)
-    syncBangleAttrs(player, bangle, bangle != null ? readStackTag(bangle) : null)
+    var bTag = bangle != null ? readStackTag(bangle) : null
+    if (bangle != null && bTag != null && Boolean(bTag.getBooleanOr('revealed', false))) {
+      ensureMimicVisuals(bangle)
+    }
+    syncBangleAttrs(player, bangle, bTag)
     bondsDirty = true
     syncClient(player)
   })
@@ -2393,7 +2655,11 @@ var ttDnd = (function () {
     removeTransientAttr(player, Attributes.SCALE, MOD_RING_SCALE)
     applyPortentAttrs(player, now)
     var bangle = getFirstActiveStack(player, 'bracelet', ID.BANGLE)
-    syncBangleAttrs(player, bangle, bangle != null ? readStackTag(bangle) : null)
+    var bTag = bangle != null ? readStackTag(bangle) : null
+    if (bangle != null && bTag != null && Boolean(bTag.getBooleanOr('revealed', false))) {
+      ensureMimicVisuals(bangle)
+    }
+    syncBangleAttrs(player, bangle, bTag)
     bondsDirty = true
     syncClient(player)
   })
@@ -2402,6 +2668,7 @@ var ttDnd = (function () {
     var player = event.getEntity()
     if (!isServerPlayer(player)) return
     var uuid = entityUuid(player)
+    bedRestState.delete(uuid)
     if (anchors.has(uuid)) {
       endAnchor(player, 60, '切换维度解除了不动锚定（冷却 60 秒）', false)
     }
@@ -2432,6 +2699,7 @@ var ttDnd = (function () {
     ringLastElem.delete(uuid)
     bangleLastTick.delete(uuid)
     bangleWasRevealed.delete(uuid)
+    bedRestState.delete(uuid)
     if (scaleBuffs.has(uuid)) {
       scaleBuffs.delete(uuid)
       removeTransientAttr(player, Attributes.SCALE, MOD_RING_SCALE)
@@ -2545,6 +2813,30 @@ var ttDnd = (function () {
           }
         }
       }
+
+      // 主世界躺床满 3 秒（60 tick）触发 01 预兆棱骰与 05 吟游之琴休整回复
+      var allOnline = server.getPlayerList().getPlayers()
+      var bedRec
+      for (i = 0; i < allOnline.size(); i++) {
+        p = allOnline.get(i)
+        uuid = entityUuid(p)
+        if (!uuid) continue
+        if (isServerPlayer(p) && p.isAlive() && dimId(p.level) === 'minecraft:overworld' && Boolean(p.isSleeping())) {
+          bedRec = bedRestState.get(uuid)
+          if (bedRec == null) {
+            bedRec = { ticks: 5, triggered: false }
+            bedRestState.set(uuid, bedRec)
+          } else {
+            bedRec.ticks += 5
+          }
+          if (bedRec.ticks >= BED_REST_TICKS && !bedRec.triggered) {
+            bedRec.triggered = true
+            tryTriggerOverworldRest(p, now, true)
+          }
+        } else if (bedRestState.has(uuid)) {
+          bedRestState.delete(uuid)
+        }
+      }
     }
 
     // 每 10 tick：02 圣契配对 + 04 猎印距离/时限 + 6s 免费移印窗口
@@ -2583,7 +2875,7 @@ var ttDnd = (function () {
             failMark(p, '双方不在同一维度')
             continue
           }
-          tgt = findEntityInDim(server, mk.dim, mk.targetUuid)
+          tgt = findEntityInDim(server, mk.dim, mk.targetUuid, mk.targetId)
           if (tgt != null) {
             if (!tgt.isAlive()) continue
             dist = Number(p.position().distanceTo(tgt.position()))
@@ -2744,7 +3036,11 @@ var ttDnd = (function () {
     onBangleEquip: safeHook('onBangleEquip', function (entity) {
       if (!isServerPlayer(entity)) return
       var stack = getFirstActiveStack(entity, 'bracelet', ID.BANGLE)
-      syncBangleAttrs(entity, stack, stack != null ? readStackTag(stack) : null)
+      var tag = stack != null ? readStackTag(stack) : null
+      if (stack != null && tag != null && Boolean(tag.getBooleanOr('revealed', false))) {
+        ensureMimicVisuals(stack)
+      }
+      syncBangleAttrs(entity, stack, tag)
       bangleLastTick.set(entityUuid(entity), playerNow(entity))
     }, false),
     onBangleUnequip: safeHook('onBangleUnequip', function (entity) {

@@ -101,13 +101,13 @@
           ctx.line(styled('效果：' + st.portentDesc + (ctx.equipped() ? '' : '（未佩戴暂停）'), COLOR_INFO, false))
           ctx.line(styled('剩余时长：' + fmtMinSec(rem), COLOR_LORE, false))
         } else {
-          ctx.line(styled('在主世界睡醒后降下今日预兆', COLOR_INFO, false))
+          ctx.line(styled('在主世界床上连续躺满 3 秒后降下今日预兆', COLOR_INFO, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
         ctx.line(lore('命运早在你睁眼前掷完了一轮，它只是好心让你提前看一眼点数。'))
         ctx.blank()
-        ctx.line(detail(COLOR_GOLD, '触发', '佩戴并在主世界睡醒时掷 1d20，持续 1 游戏日（20 分钟）。'))
+        ctx.line(detail(COLOR_GOLD, '触发', '佩戴并在主世界床上躺满 3 秒掷 1d20，持续 1 游戏日（20 分钟）；每日（或满 20 分钟）限一次。'))
         ctx.line(detail(COLOR_BAD, '1 狂澜', '攻击伤害 +15%，受到伤害 +15%。'))
         ctx.line(detail(COLOR_CYAN, '2–6 壁垒', '受到伤害 -10%，攻击伤害 -5%。'))
         ctx.line(detail(COLOR_CRIMSON, '7–11 锋刃', '攻击伤害 +10%，受到伤害 +5%。'))
@@ -341,7 +341,7 @@
         ctx.line(lore('琴弦合不上伤口，但足够让倒下前的人再咬牙多站一回合。'))
         ctx.blank()
         ctx.line(detail(COLOR_GOOD, '回复', '自身 1d8+4 生命；10 格内其他玩家 1d6+2 生命（纯回血）。'))
-        ctx.line(detail(COLOR_CYAN, '充能', '上限 4 颗（绑定玩家）；每 3 分钟回 1 颗，主世界睡醒 +2 颗。'))
+        ctx.line(detail(COLOR_CYAN, '充能', '上限 4 颗（绑定玩家）；每 3 分钟回 1 颗，主世界躺床 3 秒（或睡醒）+2 颗。'))
         ctx.line(detail(COLOR_HEAD, '间隔', '10 秒；自身与周围玩家均满血时不消耗也不进冷却。'))
       })
       .onEquip(ctx => {
