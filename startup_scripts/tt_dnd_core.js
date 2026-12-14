@@ -1,11 +1,12 @@
 // D&D 主题饰品（tt:）— 核心运行时与自定义正面 MobEffect 注册
 // 遵循 MC 26.1.2 / NeoForge 26.1.2 / KubeJS 26.1.2-8.0.8 / Rhino 2101.2.8 / KubeCurios 1.3.7 边界。
-(function () {
+var ttDnd = (function () {
   var UUID = Java.loadClass('java.util.UUID')
   var CuriosCapability = Java.loadClass('top.theillusivec4.curios.api.CuriosCapability')
   var ServerPlayer = Java.loadClass('net.minecraft.server.level.ServerPlayer')
   var Player = Java.loadClass('net.minecraft.world.entity.player.Player')
   var LivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
+  var Mob = Java.loadClass('net.minecraft.world.entity.Mob')
   var Enemy = Java.loadClass('net.minecraft.world.entity.monster.Enemy')
   var NeutralMob = Java.loadClass('net.minecraft.world.entity.NeutralMob')
   var TamableAnimal = Java.loadClass('net.minecraft.world.entity.TamableAnimal')
@@ -33,10 +34,10 @@
   var ResourceKey = Java.loadClass('net.minecraft.resources.ResourceKey')
   var Identifier = Java.loadClass('net.minecraft.resources.Identifier')
   var DataComponents = Java.loadClass('net.minecraft.core.component.DataComponents')
+  var DataComponentPatch = Java.loadClass('net.minecraft.core.component.DataComponentPatch')
   var CustomData = Java.loadClass('net.minecraft.world.item.component.CustomData')
   var CompoundTag = Java.loadClass('net.minecraft.nbt.CompoundTag')
   var Component = Java.loadClass('net.minecraft.network.chat.Component')
-  var Style = Java.loadClass('net.minecraft.network.chat.Style')
   var ClipContext = Java.loadClass('net.minecraft.world.level.ClipContext')
   var ClipBlock = Java.loadClass('net.minecraft.world.level.ClipContext$Block')
   var ClipFluid = Java.loadClass('net.minecraft.world.level.ClipContext$Fluid')
@@ -215,6 +216,9 @@
       anchorRem: Number(tag.getIntOr('aRem', 0))
     }
   }
+  try {
+    if (typeof global.put === 'function') global.put('ttDndSetClientState', global.ttDndSetClientState)
+  } catch (e) {}
 
   // ===== 通用工具函数 =====
 
@@ -236,22 +240,116 @@
     try { return SoundEvents[name] || null } catch (e) { return null }
   }
 
+  function entityUuid(entity) {
+    if (entity == null) return ''
+    try {
+      if (entity.uuid != null) return String(entity.uuid)
+    } catch (e) {}
+    try {
+      if (typeof entity.getUUID === 'function') {
+        var u = entity.getUUID()
+        if (u != null) return String(u.toString())
+      }
+    } catch (e) {}
+    return ''
+  }
+
+  function playerNameOf(player) {
+    if (player == null) return ''
+    try { return String(player.getName().getString()) } catch (e) {}
+    try {
+      if (player.username != null) return String(player.username)
+    } catch (e) {}
+    return ''
+  }
+
+  function sourceEntityOf(src) {
+    if (src == null) return null
+    try {
+      if (typeof src.getActual === 'function') return src.getActual()
+    } catch (e) {}
+    try {
+      if (typeof src.getEntity === 'function') return src.getEntity()
+    } catch (e) {}
+    return null
+  }
+
+  function directEntityOf(src) {
+    if (src == null) return null
+    try {
+      if (typeof src.getImmediate === 'function') return src.getImmediate()
+    } catch (e) {}
+    try {
+      if (typeof src.getDirectEntity === 'function') return src.getDirectEntity()
+    } catch (e) {}
+    return null
+  }
+
+  function boxCenter(entity) {
+    var b = entity.getBoundingBox()
+    return new Vec3((b.minX + b.maxX) * 0.5, (b.minY + b.maxY) * 0.5, (b.minZ + b.maxZ) * 0.5)
+  }
+
+  function setEntityNoGravity(entity, flag) {
+    if (entity == null) return
+    try {
+      if (typeof entity.setNoGravity === 'function') entity.setNoGravity(flag)
+      else entity.noGravity = flag
+    } catch (e) {}
+  }
+
   function isServerPlayer(entity) {
     return entity instanceof ServerPlayer && !entity.isSpectator() && !entity.isRemoved()
   }
 
+  var diagErrCounts = {}
+  function logThrottled(key, msg) {
+    var c = (diagErrCounts[key] || 0) + 1
+    diagErrCounts[key] = c
+    if (c <= 10) {
+      console.error('[tt_dnd] ' + msg + ' (#' + c + ')')
+    }
+  }
+
   function overworldNow(server) {
     if (server == null) return 0
-    var ow = server.overworld()
-    return Number(ow.getGameTime())
+    try {
+      var ow = server.overworld()
+      if (ow != null) {
+        var ld = ow.getLevelData()
+        if (ld != null) return Number(ld.getGameTime())
+      }
+    } catch (e) {
+      logThrottled('overworldNow', '读取主世界 getLevelData().getGameTime() 失败: ' + e)
+    }
+    try {
+      return Number(server.getTickCount())
+    } catch (e2) {}
+    return 0
   }
 
   function playerNow(player) {
-    return overworldNow(player.level.getServer())
+    if (player == null || player.level == null) return 0
+    var srv = player.level.getServer()
+    if (srv != null) return overworldNow(srv)
+    try {
+      var ld = player.level.getLevelData()
+      if (ld != null) return Number(ld.getGameTime())
+    } catch (e) {}
+    return 0
+  }
+
+  function postHealthDamage(event) {
+    if (typeof event.getHealthDamage === 'function') return Number(event.getHealthDamage())
+    if (typeof event.getOriginalDamage === 'function') return Number(event.getOriginalDamage())
+    return 0
   }
 
   function dimId(level) {
-    return String(level.dimension().identifier())
+    if (level == null) return ''
+    try { return String(level.dimension().identifier()) } catch (e) {}
+    try { return String(level.getDimension()) } catch (e) {}
+    return ''
   }
 
   function rollDie(sides) {
@@ -274,18 +372,49 @@
     }
   }
 
+  var actionBarWarned = false
   function sendActionBar(player, text, color) {
     if (!isServerPlayer(player) || !text) return
     try {
       player.sendOverlayMessage(Component.literal(text).withColor(color || 0xFFFFFF))
-    } catch (e) {}
+    } catch (e) {
+      if (!actionBarWarned) {
+        actionBarWarned = true
+        console.warn('[tt_dnd] 发送动作栏消息失败: ' + e)
+      }
+    }
+  }
+
+  var chatWarned = false
+  function deliverChat(player, comp) {
+    var lastErr = null
+    try {
+      player.sendSystemMessage(comp)
+      return
+    } catch (e1) {
+      lastErr = e1
+    }
+    try {
+      player.sendSystemMessage(comp, false)
+      return
+    } catch (e2) {
+      lastErr = e2
+    }
+    try {
+      player.tell(comp)
+      return
+    } catch (e3) {
+      lastErr = e3
+    }
+    if (!chatWarned) {
+      chatWarned = true
+      console.warn('[tt_dnd] 发送聊天消息失败: ' + lastErr)
+    }
   }
 
   function sendChat(player, text, color) {
     if (!isServerPlayer(player) || !text) return
-    try {
-      player.tell(Component.literal(text).withColor(color || 0xFFFFFF))
-    } catch (e) {}
+    deliverChat(player, Component.literal(text).withColor(color || 0xFFFFFF))
   }
 
   function broadcastNear(level, center, radius, text, color) {
@@ -301,7 +430,7 @@
       p = players.get(i)
       if (!(p instanceof ServerPlayer)) continue
       if (p.distanceToSqr(cx, cy, cz) <= r2) {
-        try { p.tell(comp) } catch (e) {}
+        deliverChat(p, comp)
       }
     }
   }
@@ -401,13 +530,56 @@
 
   function readStackTag(stack) {
     if (stack == null || stack.isEmpty()) return new CompoundTag()
-    var cd = stack.get(DataComponents.CUSTOM_DATA)
-    return cd != null ? cd.copyTag() : new CompoundTag()
+    try {
+      var comps = stack.getComponents()
+      var cd = comps != null ? comps.get(DataComponents.CUSTOM_DATA) : null
+      return cd != null ? cd.copyTag() : new CompoundTag()
+    } catch (e) {
+      logThrottled('readStackTag', '读取 CUSTOM_DATA 失败: ' + e)
+      return new CompoundTag()
+    }
   }
 
   function writeStackTag(stack, tag) {
-    if (stack == null || stack.isEmpty()) return
-    stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
+    if (stack == null || stack.isEmpty()) return false
+    var err1 = null
+    try {
+      CustomData.set(DataComponents.CUSTOM_DATA, stack, tag)
+      return true
+    } catch (e1) {
+      err1 = e1
+    }
+    try {
+      var patch = DataComponentPatch.builder().set(DataComponents.CUSTOM_DATA, CustomData.of(tag)).build()
+      stack.applyComponents(patch)
+      return true
+    } catch (e2) {
+      logThrottled('writeStackTag', '写入 CUSTOM_DATA 失败: ' + err1 + ' | fallback: ' + e2)
+      return false
+    }
+  }
+
+  function hasStackComponent(stack, compType) {
+    if (stack == null || stack.isEmpty()) return false
+    try {
+      var comps = stack.getComponents()
+      return comps != null ? Boolean(comps.has(compType)) : false
+    } catch (e) {
+      logThrottled('hasStackComponent', '检查物品组件失败: ' + e)
+      return false
+    }
+  }
+
+  function setStackComponent(stack, compType, value) {
+    if (stack == null || stack.isEmpty()) return false
+    try {
+      var patch = DataComponentPatch.builder().set(compType, value).build()
+      stack.applyComponents(patch)
+      return true
+    } catch (e) {
+      logThrottled('setStackComponent', '写入物品组件失败: ' + e)
+      return false
+    }
   }
 
   function readPersist(player) {
@@ -428,7 +600,7 @@
   }
 
   function isProjectileSource(src) {
-    return (src.getDirectEntity() instanceof Projectile) || src.is(DamageTypeTags.IS_PROJECTILE)
+    return (directEntityOf(src) instanceof Projectile) || src.is(DamageTypeTags.IS_PROJECTILE)
   }
 
   function isMagicSource(src) {
@@ -436,7 +608,7 @@
   }
 
   function isDirectMelee(src, attacker) {
-    if (src.getDirectEntity() !== attacker || src.getEntity() !== attacker) return false
+    if (directEntityOf(src) !== attacker || sourceEntityOf(src) !== attacker) return false
     if (src.is(DamageTypeTags.IS_PROJECTILE)) return false
     if (isMagicSource(src)) return false
     if (src.is(DMG_CHAOS_BOLT) || isBondDamage(src)) return false
@@ -659,7 +831,7 @@
   function syncClient(player) {
     if (!isServerPlayer(player)) return
     var now = playerNow(player)
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var tag = new CompoundTag()
 
     var p = getActivePortent(player, now)
@@ -729,10 +901,19 @@
   function findPlayerByUuid(server, uuidStr) {
     if (server == null || !uuidStr) return null
     try {
-      return server.getPlayerList().getPlayer(UUID.fromString(uuidStr))
-    } catch (e) {
-      return null
-    }
+      var found = server.getPlayerList().getPlayer(UUID.fromString(uuidStr))
+      if (found != null) return found
+    } catch (e) {}
+    try {
+      var list = server.getPlayerList().getPlayers()
+      var i
+      var pl
+      for (i = 0; i < list.size(); i++) {
+        pl = list.get(i)
+        if (entityUuid(pl) === uuidStr) return pl
+      }
+    } catch (e) {}
+    return null
   }
 
   function findEntityInDim(server, dimKey, entityUuidStr) {
@@ -753,7 +934,7 @@
     if (player == null) return
     removeTransientAttr(player, Attributes.ARMOR, MOD_BOND_ARMOR)
     removeTransientAttr(player, Attributes.ARMOR_TOUGHNESS, MOD_BOND_TOUGH)
-    bondTracked.delete(String(player.getStringUUID()))
+    bondTracked.delete(entityUuid(player))
   }
 
   function recomputeBonds(server, now) {
@@ -780,7 +961,7 @@
     for (i = 0; i < players.size(); i++) {
       p = players.get(i)
       if (!isServerPlayer(p) || !p.isAlive()) continue
-      uuid = String(p.getStringUUID())
+      uuid = entityUuid(p)
       playerMap.set(uuid, p)
       stacks = getActiveStacks(p, 'necklace', ID.BOND)
       if (stacks.length === 0) continue
@@ -851,7 +1032,7 @@
 
       activeBonds.set(a.uuid, {
         partnerId: b.uuid,
-        partnerName: String(b.player.getScoreboardName()),
+        partnerName: playerNameOf(b.player),
         pairId: a.pairId,
         pairCode: a.pairCode,
         dist: d,
@@ -860,7 +1041,7 @@
       })
       activeBonds.set(b.uuid, {
         partnerId: a.uuid,
-        partnerName: String(a.player.getScoreboardName()),
+        partnerName: playerNameOf(a.player),
         pairId: b.pairId,
         pairCode: b.pairCode,
         dist: d,
@@ -914,7 +1095,7 @@
 
   function dealExactBondDamage(partner, dmgKey, amount) {
     if (!isServerPlayer(partner) || !partner.isAlive() || !(amount > 0)) return
-    var pUuid = String(partner.getStringUUID())
+    var pUuid = entityUuid(partner)
     var prevInv = partner.invulnerableTime
     var level = partner.level
     var source = level.damageSources().source(dmgKey)
@@ -948,7 +1129,7 @@
   function activateConcentration(ctx) {
     var player = ctx.entity()
     if (!isServerPlayer(player)) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var holder = getEffectHolder(EFFECT_CONC_ID)
     if (holder == null) {
       ctx.resetActiveSkillCooldown()
@@ -975,7 +1156,7 @@
 
   function endConcentration(player, reason, msg) {
     if (player == null) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var st = concActive.get(uuid)
     if (st == null || st.ending) return
     st.ending = true
@@ -1017,7 +1198,7 @@
 
   function failMark(player, reasonText) {
     if (!isServerPlayer(player)) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var cleared = clearMarkOnly(player, uuid, player.level.getServer())
     if (cleared == null) return
     if (player.isAlive()) {
@@ -1031,7 +1212,7 @@
   function activateHuntersMark(ctx) {
     var player = ctx.entity()
     if (!isServerPlayer(player)) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var existing = marks.get(uuid)
     if (existing != null) {
       ctx.resetActiveSkillCooldown()
@@ -1052,7 +1233,7 @@
     var dist = Number(player.position().distanceTo(target.position()))
     markWindows.delete(uuid)
     marks.set(uuid, {
-      targetUuid: String(target.getStringUUID()),
+      targetUuid: entityUuid(target),
       targetName: name,
       dim: dimId(player.level),
       expireAt: now + 1200,
@@ -1125,7 +1306,7 @@
     } catch (e) {}
 
     var allyHeal
-    var senderName = String(player.getScoreboardName())
+    var senderName = playerNameOf(player)
     for (i = 0; i < nearby.length; i++) {
       other = nearby[i]
       allyHeal = rollDie(6) + 2
@@ -1216,7 +1397,7 @@
           cand = list.get(i)
           if (cand === player || (cand instanceof Player)) continue
           if (!(cand instanceof Enemy) || !cand.isAlive() || cand.isSpectator()) continue
-          if (String(cand.getStringUUID()) === prevTargetUuid) continue
+          if (entityUuid(cand) === prevTargetUuid) continue
           d2 = cand.position().distanceToSqr(fromPos)
           if (d2 <= bestD2) {
             bestD2 = d2
@@ -1224,7 +1405,7 @@
           }
         }
         if (best == null) return
-        var nextPos = best.getBoundingBox().getCenter()
+        var nextPos = boxCenter(best)
         var elem = pickChaosElement()
         var d1 = rollDie(8)
         var d2Roll = rollDie(8)
@@ -1234,7 +1415,7 @@
         var doubleHit = (d1 === d2Roll)
         sendActionBar(player, '混沌矢跳弹 #' + bounceIndex + ' · ' + elem.label + ' [' + d1 + '+' + d2Roll + '=' + (d1 + d2Roll) + ']' + (doubleHit && bounceIndex < 3 ? ' 继续连锁！' : ''), elem.color)
         if (doubleHit && bounceIndex < 3) {
-          scheduleChaosBounce(playerUuid, dimKey, nextPos, String(best.getStringUUID()), bounceIndex + 1, now + 3)
+          scheduleChaosBounce(playerUuid, dimKey, nextPos, entityUuid(best), bounceIndex + 1, now + 3)
         }
       }
     })
@@ -1243,7 +1424,7 @@
   function triggerWildMagicSurge(player, ctx, now) {
     var level = player.level
     var pos = player.position()
-    var pName = String(player.getScoreboardName())
+    var pName = playerNameOf(player)
     var pick = rollDie(5)
     var i
     if (pick === 1) {
@@ -1268,7 +1449,7 @@
       var shrink = Math.random() < 0.5
       var delta = shrink ? -0.50 : 0.35
       setTransientAttr(player, Attributes.SCALE, MOD_RING_SCALE, delta, Operation.ADD_MULTIPLIED_BASE)
-      scaleBuffs.set(String(player.getStringUUID()), now + 400)
+      scaleBuffs.set(entityUuid(player), now + 400)
       playSound(level, pos.x(), pos.y() + 1.0, pos.z(), safeSound('CHORUS_FRUIT_TELEPORT'), 0.75, shrink ? 1.65 : 0.65)
       broadcastNear(level, pos, 24.0, '「狂野浪涌 · 爱丽丝畸变」' + pName + ' 的体型骤然变为 ' + (shrink ? '0.5' : '1.35') + ' 倍（持续 20 秒）！', 0xD8B4FE)
     } else if (pick === 4) {
@@ -1325,7 +1506,7 @@
       return !(e instanceof Player)
     })
     var elem = pickChaosElement()
-    var end = hit.entity != null ? hit.entity.getBoundingBox().getCenter() : hit.pos
+    var end = hit.entity != null ? boxCenter(hit.entity) : hit.pos
 
     playSound(level, start.x(), start.y(), start.z(), safeSound('AMETHYST_BLOCK_BREAK'), 0.35, 1.65)
     spawnJaggedBeam(level, start, end, elem.color, 0.055, 5)
@@ -1342,13 +1523,13 @@
     var d1 = rollDie(8)
     var d2 = rollDie(8)
     var doubleHit = (d1 === d2)
-    ringLastElem.set(String(player.getStringUUID()), { label: elem.label, expireAt: now + 100 })
+    ringLastElem.set(entityUuid(player), { label: elem.label, expireAt: now + 100 })
     applyChaosHit(level, player, start, hit.entity, elem, d1, d2, false)
     sendActionBar(player, '混沌矢 · ' + elem.label + ' [' + d1 + '+' + d2 + '=' + (d1 + d2) + ']' + (doubleHit ? ' 连锁跳跃！' : ''), elem.color)
     syncClient(player)
 
     if (doubleHit) {
-      scheduleChaosBounce(String(player.getStringUUID()), dimId(level), end, String(hit.entity.getStringUUID()), 1, now + 3)
+      scheduleChaosBounce(entityUuid(player), dimId(level), end, entityUuid(hit.entity), 1, now + 3)
     }
 
     // 仅首发射中非玩家生物时判定 5%（1d20 = 1）安全浪涌
@@ -1373,7 +1554,7 @@
     var level = player.level
     var target = hit.entity
     var targetName = getDisplayName(target)
-    var playerName = String(player.getScoreboardName())
+    var playerName = playerNameOf(player)
     var dmg = rollDie(4)
     var src = level.damageSources().indirectMagic(player, player)
     target.hurtServer(level, src, dmg)
@@ -1384,7 +1565,7 @@
 
     // 音符粒子弧线
     var start = player.getEyePosition().add(0, -0.1, 0)
-    var end = target.getBoundingBox().getCenter().add(0, 0.3, 0)
+    var end = boxCenter(target).add(0, 0.3, 0)
     var steps = 8
     var i
     var t
@@ -1416,6 +1597,7 @@
     var mobList = level.getEntitiesOfClass(LivingEntity, player.getBoundingBox().inflate(12.0))
     var mob
     var taunted = 0
+    var isCreative = Boolean(player.isCreative())
     for (i = 0; i < mobList.size(); i++) {
       mob = mobList.get(i)
       if (mob === player || (mob instanceof Player) || (mob instanceof ArmorStand)) continue
@@ -1423,10 +1605,26 @@
       if (!(mob instanceof Enemy) && !(mob instanceof NeutralMob)) continue
       if (mob.distanceToSqr(player.getX(), player.getY(), player.getZ()) > 144.0) continue
       try {
-        if (CuriosUtils.setAggro(mob, player)) taunted++
-      } catch (e) {}
+        var aggroOk = Boolean(CuriosUtils.setAggro(mob, player))
+        if ((mob instanceof Mob) && !isCreative && mob.canAttack(player)) {
+          try { mob.setLastHurtByMob(player) } catch (e2) {}
+          if (!aggroOk) {
+            try {
+              mob.setTarget(player)
+              aggroOk = (mob.getTarget() === player)
+            } catch (e3) {}
+          }
+        }
+        if (aggroOk) taunted++
+      } catch (e) {
+        console.warn('[tt_dnd] 毒舌羽饰嘲讽异常: ' + e)
+      }
     }
-    sendActionBar(player, '恶言相向：' + dmg + ' 点魔法伤害，吸引 ' + taunted + ' 只生物仇恨', 0xF0ABFC)
+    var barMsg = '恶言相向：' + dmg + ' 点魔法伤害，吸引 ' + taunted + ' 只生物仇恨'
+    if (isCreative && taunted === 0) {
+      barMsg += '（创造模式下生物不会锁定玩家仇恨）'
+    }
+    sendActionBar(player, barMsg, 0xF0ABFC)
   }
 
   // ===== 08. 拟态不动扣 =====
@@ -1437,14 +1635,14 @@
     removeTransientAttr(player, Attributes.KNOCKBACK_RESISTANCE, MOD_ANCHOR_KB)
     removeTransientAttr(player, Attributes.ARMOR, MOD_ANCHOR_ARMOR)
     player.removeTag(ANCHOR_RECOVERY_TAG)
-    player.setNoGravity(false)
+    setEntityNoGravity(player, false)
     player.fallDistance = 0
     try { player.resetFallDistance() } catch (e) {}
   }
 
   function endAnchor(player, cdSeconds, msg, snapped) {
     if (player == null) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     if (!anchors.has(uuid)) return
     anchors.delete(uuid)
     clearAnchorAttrs(player)
@@ -1463,7 +1661,7 @@
   function activateImmovableBuckle(ctx) {
     var player = ctx.entity()
     if (!isServerPlayer(player)) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     if (anchors.has(uuid)) {
       endAnchor(player, 60, '已手动解除不动锚定（冷却 60 秒）', false)
       return
@@ -1476,7 +1674,7 @@
     var now = playerNow(player)
     anchors.set(uuid, { expireAt: now + 160, dim: dimId(player.level) })
     player.addTag(ANCHOR_RECOVERY_TAG)
-    player.setNoGravity(true)
+    setEntityNoGravity(player, true)
     player.setDeltaMovement(0, 0, 0)
     player.hurtMarked = true
     player.fallDistance = 0
@@ -1511,14 +1709,14 @@
     }
     setTransientAttr(player, Attributes.LUCK, MOD_BANGLE_LUCK, luckVal, Operation.ADD_VALUE)
     setTransientAttr(player, Attributes.BLOCK_INTERACTION_RANGE, MOD_BANGLE_REACH, 1.0, Operation.ADD_VALUE)
-    bangleWasRevealed.set(String(player.getStringUUID()), revealed)
+    bangleWasRevealed.set(entityUuid(player), revealed)
   }
 
   function tickBangle(ctx) {
     var player = ctx.entity()
     if (!isServerPlayer(player) || !player.isAlive()) return
     var now = playerNow(player)
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var prev = bangleLastTick.get(uuid)
     // 同款限 1 件推进计时
     if (prev === now) return
@@ -1546,8 +1744,9 @@
         tag.putBoolean('hungry', false)
         tag.putInt('nibble_ticks', 0)
         tag.putBoolean('bitten', false)
-        if (!stack.has(DataComponents.CUSTOM_NAME)) {
-          stack.set(DataComponents.CUSTOM_NAME, Component.literal('贪嘴的拟态怪手镯').setStyle(Style.EMPTY.withItalic(false)))
+        if (!hasStackComponent(stack, DataComponents.CUSTOM_NAME)) {
+          var mimicName = Component.literal('贪嘴的拟态怪手镯')
+          setStackComponent(stack, DataComponents.CUSTOM_NAME, mimicName.setStyle(mimicName.getStyle().withItalic(false)))
         }
         playSound(player.level, px, py, pz, safeSound('CHEST_OPEN'), 0.75, 1.35)
         playSound(player.level, px, py, pz, safeSound('WOOD_HIT'), 0.6, 1.2)
@@ -1628,15 +1827,21 @@
       sendActionBar(player, '它盯着你空荡荡的手吧唧了下嘴——主手或副手需要持有金粒。', 0xFF9966)
       return
     }
-    if (!player.isCreative()) {
-      foodStack.shrink(1)
-    }
     tag.putBoolean('hungry', false)
     tag.putBoolean('bitten', false)
     tag.putInt('hunger_ticks', 0)
     tag.putInt('nibble_ticks', 0)
     tag.putInt('fed_ticks', 2400)
-    writeStackTag(stack, tag)
+    var wrote = writeStackTag(stack, tag)
+    var verify = wrote ? readStackTag(stack) : null
+    if (!wrote || verify == null || Boolean(verify.getBooleanOr('hungry', true)) || Number(verify.getIntOr('fed_ticks', 0)) <= 0) {
+      ctx.resetActiveSkillCooldown()
+      sendActionBar(player, '手镯数据写入失败，未消耗金粒（请查看日志）。', 0xFF7B7B)
+      return
+    }
+    if (!player.isCreative()) {
+      foodStack.shrink(1)
+    }
     syncBangleAttrs(player, stack, tag)
     giveEffect(player, MobEffects.HASTE, 2400, 0, true)
     playSound(player.level, player.getX(), player.getY() + 1.0, player.getZ(), safeSound('GENERIC_EAT'), 0.9, 1.1)
@@ -1665,7 +1870,7 @@
       return
     }
     var now = playerNow(player)
-    rageActive.set(String(player.getStringUUID()), {
+    rageActive.set(entityUuid(player), {
       capAt: now + 500,
       decayAt: now + 120,
       ending: false
@@ -1682,7 +1887,7 @@
 
   function endBloodrage(player, applyExhaustion, msg) {
     if (player == null) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     var st = rageActive.get(uuid)
     if (st == null || st.ending) return
     st.ending = true
@@ -1708,8 +1913,20 @@
 
   // ===== 统一原生事件挂钩 =====
 
+  var nativeErrCounts = {}
+
   function onNative(priority, className, cb) {
-    NativeEvents.onEvent(priority, Java.loadClass('net.neoforged.neoforge.event.' + className), cb)
+    NativeEvents.onEvent(priority, Java.loadClass('net.neoforged.neoforge.event.' + className), function (event) {
+      try {
+        cb(event)
+      } catch (e) {
+        var c = (nativeErrCounts[className] || 0) + 1
+        nativeErrCounts[className] = c
+        if (c <= 10) {
+          console.error('[tt_dnd] 事件异常 (' + className + ' #' + c + '): ' + e)
+        }
+      }
+    })
   }
 
   // 1. 主世界睡醒：01 掷 1d20 预兆 + 05 生命骰 +2
@@ -1773,11 +1990,11 @@
   onNative(Priority.HIGHEST, 'entity.living.LivingIncomingDamageEvent', event => {
     var target = event.getEntity()
     if (!isServerPlayer(target)) return
-    var st = concActive.get(String(target.getStringUUID()))
+    var st = concActive.get(entityUuid(target))
     if (st == null || st.ending) return
     var src = event.getSource()
     if (isBondDamage(src)) return
-    if (src.getEntity() == null && src.getDirectEntity() == null) return
+    if (sourceEntityOf(src) == null && directEntityOf(src) == null) return
     var amt = Number(event.getAmount())
     if (amt > 0) {
       st.lastRaw = amt
@@ -1791,7 +2008,7 @@
     if (!isServerPlayer(target)) return
     var src = event.getSource()
     if (!isBondDamage(src)) return
-    var uuid = String(target.getStringUUID())
+    var uuid = entityUuid(target)
     if (pendingBondDamage.has(uuid)) {
       event.setNewDamage(pendingBondDamage.get(uuid))
     }
@@ -1806,9 +2023,9 @@
     if (!(orig > 0)) return
     var dmg = orig
 
-    var attacker = src.getEntity()
+    var attacker = sourceEntityOf(src)
     if (isServerPlayer(attacker)) {
-      var aUuid = String(attacker.getStringUUID())
+      var aUuid = entityUuid(attacker)
       var aNow = playerNow(attacker)
       var addBonus = 0.0
 
@@ -1833,7 +2050,7 @@
 
       var aMark = marks.get(aUuid)
       if (aMark != null && isEquipped(attacker, 'head', ID.MARK)) {
-        if (String(target.getStringUUID()) === aMark.targetUuid) addBonus += 0.20
+        if (entityUuid(target) === aMark.targetUuid) addBonus += 0.20
         else addBonus -= 0.15
       }
 
@@ -1851,7 +2068,7 @@
     }
 
     if (isServerPlayer(target)) {
-      var tUuid = String(target.getStringUUID())
+      var tUuid = entityUuid(target)
       var tNow = playerNow(target)
       var inMult = 1.0
 
@@ -1884,7 +2101,7 @@
       if (rageActive.has(tUuid)) {
         if (isMagicSource(src) || isProjectileSource(src)) {
           inMult *= 1.25
-        } else if (src.getEntity() != null || src.getDirectEntity() != null) {
+        } else if (sourceEntityOf(src) != null || directEntityOf(src) != null) {
           inMult *= 0.75
         }
       }
@@ -1901,17 +2118,17 @@
 
   // 4. 伤害生效后：02 同步承伤、03 破专注暗骰、08 锚定 >40% 弹出、10 血怒续怒
   onNative(Priority.LOWEST, 'entity.living.LivingDamageEvent$Post', event => {
-    var actual = Number(event.getNewDamage())
+    var actual = postHealthDamage(event)
     if (!(actual > 0)) return
     var src = event.getSource()
     var bondDmg = isBondDamage(src)
-    var hasEntitySource = !bondDmg && (src.getEntity() != null || src.getDirectEntity() != null)
+    var hasEntitySource = !bondDmg && (sourceEntityOf(src) != null || directEntityOf(src) != null)
     var target = event.getEntity()
 
     // 10. 攻击非玩家生物造成非零伤害 → 刷新隐藏断怒至 4 秒
-    var attacker = src.getEntity()
+    var attacker = sourceEntityOf(src)
     if (!bondDmg && isServerPlayer(attacker) && !(target instanceof Player)) {
-      var aRage = rageActive.get(String(attacker.getStringUUID()))
+      var aRage = rageActive.get(entityUuid(attacker))
       if (aRage != null && !aRage.ending) {
         var aNow = playerNow(attacker)
         aRage.decayAt = Math.min(aRage.capAt, aNow + 80)
@@ -1919,7 +2136,7 @@
     }
 
     if (!isServerPlayer(target)) return
-    var tUuid = String(target.getStringUUID())
+    var tUuid = entityUuid(target)
     var now = playerNow(target)
 
     // 08. 单次减伤后实掉血 > 最大生命 40%（含 02 同步承伤）强制崩开
@@ -1931,11 +2148,11 @@
     if (hasEntitySource && target.isAlive()) {
       var conc = concActive.get(tUuid)
       if (conc != null && !conc.ending && now - conc.lastRollTick >= 4) {
-        var raw = (conc.lastRawTick === now && conc.lastRaw > 0) ? conc.lastRaw : Number(event.getOriginalDamage())
+        var raw = (conc.lastRawTick === now && conc.lastRaw > 0) ? conc.lastRaw : (typeof event.getOriginalDamage === 'function' ? Number(event.getOriginalDamage()) : postHealthDamage(event))
         if (raw > 0) {
           conc.lastRollTick = now
           var d20 = rollDie(20)
-          var threshold = Number(target.getArmorValue()) + getAttrValue(target, Attributes.ARMOR_TOUGHNESS)
+          var threshold = getAttrValue(target, Attributes.ARMOR) + getAttrValue(target, Attributes.ARMOR_TOUGHNESS)
           if (d20 === 20 || raw + d20 > threshold) {
             endConcentration(
               target,
@@ -1978,7 +2195,7 @@
     if (entity == null || entity.level == null || entity.level.isClientSide()) return
     var server = entity.level.getServer()
     var now = overworldNow(server)
-    var deadUuid = String(entity.getStringUUID())
+    var deadUuid = entityUuid(entity)
 
     // 04. 检查被猎印的目标是否死亡（含队友补刀）
     if (marks.size > 0) {
@@ -2094,7 +2311,7 @@
     if (level == null || level.isClientSide()) return
     var entity = event.getEntity()
     if (entity == null || entity.getRemovalReason() !== RemovalReason.DISCARDED) return
-    var leftUuid = String(entity.getStringUUID())
+    var leftUuid = entityUuid(entity)
     var server = level.getServer()
     var keys = mapKeys(marks)
     var i
@@ -2128,7 +2345,7 @@
     var entity = event.getEntity()
     if (!isServerPlayer(entity)) return
     var holder = extractEffectHolder(event)
-    var uuid = String(entity.getStringUUID())
+    var uuid = entityUuid(entity)
     if (concActive.has(uuid) && effectMatches(holder, EFFECT_CONC_ID)) {
       endConcentration(entity, entity.isAlive() ? 'interrupted' : 'death', entity.isAlive() ? '奥术专注被提前清除（冷却 180 秒）' : null)
     } else if (rageActive.has(uuid) && effectMatches(holder, EFFECT_RAGE_ID)) {
@@ -2141,7 +2358,7 @@
     var entity = event.getEntity()
     if (!isServerPlayer(entity)) return
     var holder = extractEffectHolder(event)
-    var uuid = String(entity.getStringUUID())
+    var uuid = entityUuid(entity)
     if (concActive.has(uuid) && effectMatches(holder, EFFECT_CONC_ID)) {
       endConcentration(entity, 'natural', '奥术专注自然结束（冷却 30 秒）')
     } else if (rageActive.has(uuid) && effectMatches(holder, EFFECT_RAGE_ID)) {
@@ -2184,7 +2401,7 @@
   onNative(Priority.NORMAL, 'entity.player.PlayerEvent$PlayerChangedDimensionEvent', event => {
     var player = event.getEntity()
     if (!isServerPlayer(player)) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     if (anchors.has(uuid)) {
       endAnchor(player, 60, '切换维度解除了不动锚定（冷却 60 秒）', false)
     }
@@ -2198,7 +2415,7 @@
   onNative(Priority.NORMAL, 'entity.player.PlayerEvent$PlayerLoggedOutEvent', event => {
     var player = event.getEntity()
     if (!(player instanceof ServerPlayer)) return
-    var uuid = String(player.getStringUUID())
+    var uuid = entityUuid(player)
     if (anchors.has(uuid)) {
       endAnchor(player, 60, null, false)
     }
@@ -2269,7 +2486,7 @@
           endAnchor(p, 60, '不动锚定时间已到（冷却 60 秒）', false)
         } else {
           if (p.isPassenger()) p.stopRiding()
-          p.setNoGravity(true)
+          setEntityNoGravity(p, true)
           p.setDeltaMovement(0, 0, 0)
           p.hurtMarked = true
           p.fallDistance = 0
@@ -2443,55 +2660,69 @@
     }
   })
 
-  // 对外暴露给 tt_dnd.js 与各单件命名效果脚本
-  global.ttDnd = {
+  function safeHook(name, fn, isActivate) {
+    return function () {
+      try {
+        return fn.apply(null, arguments)
+      } catch (e) {
+        logThrottled('hook:' + name, '回调异常 (' + name + '): ' + e)
+        if (isActivate && arguments.length > 0 && arguments[0] != null) {
+          try { arguments[0].resetActiveSkillCooldown() } catch (e2) {}
+        }
+        return undefined
+      }
+    }
+  }
+
+  // 对外暴露给 tt_dnd.js 与各单件命名效果脚本（同时挂载共享作用域 var ttDnd 与 global.ttDnd）
+  var apiObj = {
     getClientState: function () {
       return clientState
     },
-    syncForEntity: function (entity) {
+    syncForEntity: safeHook('syncForEntity', function (entity) {
       if (isServerPlayer(entity)) syncClient(entity)
-    },
-    markBondsDirty: function () {
+    }, false),
+    markBondsDirty: safeHook('markBondsDirty', function () {
       bondsDirty = true
-    },
-    onPortentEquipChange: function (entity) {
+    }, false),
+    onPortentEquipChange: safeHook('onPortentEquipChange', function (entity) {
       if (!isServerPlayer(entity)) return
       applyPortentAttrs(entity, playerNow(entity))
       syncClient(entity)
-    },
-    tickPortent: function (ctx) {
+    }, false),
+    tickPortent: safeHook('tickPortent', function (ctx) {
       var entity = ctx.entity()
       if (!isServerPlayer(entity)) return
       var now = playerNow(entity)
       applyPortentAttrs(entity, now)
       if (now % 100 < 20) syncClient(entity)
-    },
-    onBondUnequip: function (entity) {
+    }, false),
+    onBondUnequip: safeHook('onBondUnequip', function (entity) {
       if (!isServerPlayer(entity)) return
       if (!isEquipped(entity, 'necklace', ID.BOND)) {
         clearBondAttrs(entity)
       }
       bondsDirty = true
       syncClient(entity)
-    },
-    activateConcentration: activateConcentration,
-    onConcUnequip: function (entity) {
+    }, false),
+    activateConcentration: safeHook('activateConcentration', activateConcentration, true),
+    onConcUnequip: safeHook('onConcUnequip', function (entity) {
       if (!isServerPlayer(entity)) return
-      var uuid = String(entity.getStringUUID())
+      var uuid = entityUuid(entity)
       if (concActive.has(uuid) && !isEquipped(entity, 'necklace', ID.CONC) && entity.isAlive() && !entity.isDeadOrDying()) {
         endConcentration(entity, 'unequip', '摘下护心镜打断专注（冷却 180 秒）')
       }
-    },
-    activateHuntersMark: activateHuntersMark,
-    onMarkUnequip: function (entity) {
+    }, false),
+    activateHuntersMark: safeHook('activateHuntersMark', activateHuntersMark, true),
+    onMarkUnequip: safeHook('onMarkUnequip', function (entity) {
       if (!isServerPlayer(entity)) return
-      var uuid = String(entity.getStringUUID())
+      var uuid = entityUuid(entity)
       if (marks.has(uuid) && !isEquipped(entity, 'head', ID.MARK) && entity.isAlive() && !entity.isDeadOrDying()) {
         failMark(entity, '主动摘下猎印徽记')
       }
-    },
-    activateBardsLyre: activateBardsLyre,
-    tickBardsLyre: function (ctx) {
+    }, false),
+    activateBardsLyre: safeHook('activateBardsLyre', activateBardsLyre, true),
+    tickBardsLyre: safeHook('tickBardsLyre', function (ctx) {
       var entity = ctx.entity()
       if (!isServerPlayer(entity)) return
       var now = playerNow(entity)
@@ -2499,27 +2730,27 @@
         refreshLyreDice(entity, now, true)
         syncClient(entity)
       }
-    },
-    activateWildMagicRing: activateWildMagicRing,
-    activateViciousMockery: activateViciousMockery,
-    activateImmovableBuckle: activateImmovableBuckle,
-    onAnchorUnequip: function (entity) {
+    }, false),
+    activateWildMagicRing: safeHook('activateWildMagicRing', activateWildMagicRing, true),
+    activateViciousMockery: safeHook('activateViciousMockery', activateViciousMockery, true),
+    activateImmovableBuckle: safeHook('activateImmovableBuckle', activateImmovableBuckle, true),
+    onAnchorUnequip: safeHook('onAnchorUnequip', function (entity) {
       if (!isServerPlayer(entity)) return
-      var uuid = String(entity.getStringUUID())
+      var uuid = entityUuid(entity)
       if (anchors.has(uuid) && !isEquipped(entity, 'belt', ID.BUCKLE) && entity.isAlive() && !entity.isDeadOrDying()) {
         endAnchor(entity, 120, '摘下不动扣解除锚定（冷却 120 秒）', false)
       }
-    },
-    onBangleEquip: function (entity) {
+    }, false),
+    onBangleEquip: safeHook('onBangleEquip', function (entity) {
       if (!isServerPlayer(entity)) return
       var stack = getFirstActiveStack(entity, 'bracelet', ID.BANGLE)
       syncBangleAttrs(entity, stack, stack != null ? readStackTag(stack) : null)
-      bangleLastTick.set(String(entity.getStringUUID()), playerNow(entity))
-    },
-    onBangleUnequip: function (entity) {
+      bangleLastTick.set(entityUuid(entity), playerNow(entity))
+    }, false),
+    onBangleUnequip: safeHook('onBangleUnequip', function (entity) {
       if (!isServerPlayer(entity)) return
       if (isEquipped(entity, 'bracelet', ID.BANGLE)) return
-      var uuid = String(entity.getStringUUID())
+      var uuid = entityUuid(entity)
       var now = playerNow(entity)
       var wasRev = bangleWasRevealed.get(uuid) === true
       var diedJustNow = (recentDeaths.get(uuid) != null && now - recentDeaths.get(uuid) <= 5)
@@ -2531,16 +2762,22 @@
         playSound(entity.level, entity.getX(), entity.getY() + 1.0, entity.getZ(), safeSound('GENERIC_EAT'), 0.85, 0.85)
         sendActionBar(entity, '手镯不满地咬了你一口才松开！（非致命 2 点伤害）', 0xFF7B7B)
       }
-    },
-    tickBangle: tickBangle,
-    activateBangle: activateBangle,
-    activateBloodrage: activateBloodrage,
-    onRageUnequip: function (entity) {
+    }, false),
+    tickBangle: safeHook('tickBangle', tickBangle, false),
+    activateBangle: safeHook('activateBangle', activateBangle, true),
+    activateBloodrage: safeHook('activateBloodrage', activateBloodrage, true),
+    onRageUnequip: safeHook('onRageUnequip', function (entity) {
       if (!isServerPlayer(entity)) return
-      var uuid = String(entity.getStringUUID())
+      var uuid = entityUuid(entity)
       if (rageActive.has(uuid) && !isEquipped(entity, 'hands', ID.RAGE) && entity.isAlive() && !entity.isDeadOrDying()) {
         endBloodrage(entity, true, '摘下护手打断血怒，陷入 10 秒力竭（冷却 120 秒）')
       }
-    }
+    }, false)
   }
+  global.ttDnd = apiObj
+  try {
+    if (typeof global.put === 'function') global.put('ttDnd', apiObj)
+  } catch (e) {}
+  console.info('[tt_dnd] 核心运行时已就绪（ttDnd / global.ttDnd 已挂载）')
+  return apiObj
 })()

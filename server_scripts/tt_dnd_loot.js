@@ -1,10 +1,9 @@
 // D&D 主题饰品（tt:）— LootJS 26.1.2-neoforge-4.0.0 宝箱独立附加池
-// 注意：LootJS 4.0.0 (MC 26.1.2) 中避免使用 Item.of(...)，改为直接传入注册表 Item 实例与 ConstantValue。
+// 注意：LootJS 4.0.0 (MC 26.1.2) 中避免使用 Item.of(...)，改为直接传入注册表 Item 实例；概率条件直接传入纯数字。
 (function () {
   var Identifier = Java.loadClass('net.minecraft.resources.Identifier')
   var BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
   var Items = Java.loadClass('net.minecraft.world.item.Items')
-  var ConstantValue = Java.loadClass('net.minecraft.world.level.storage.loot.providers.number.ConstantValue')
 
   var ENTRIES = [
     {
@@ -95,7 +94,7 @@
     event.getLootTable(tid).createPool(pool => {
       pool.name(poolName)
       pool.when(c => {
-        c.randomChance(ConstantValue.exactly(chance))
+        c.randomChance(chance)
       })
       pool.addEntry(LootEntry.of(item))
     })

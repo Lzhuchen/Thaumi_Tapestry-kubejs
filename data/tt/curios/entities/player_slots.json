@@ -1,0 +1,9 @@
+{
+  "entities": [
+    "#curios:player_like"
+  ],
+  "slots": [
+    "bracelet",
+    "hands"
+  ]
+}

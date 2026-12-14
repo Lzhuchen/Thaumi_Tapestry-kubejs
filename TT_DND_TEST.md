@@ -22,6 +22,7 @@
 - `assets/tt/lang/{zh_cn,en_us}.json`：中英语言键（`09` 默认名为「寻宝金纹镯」防剧透）与自定义伤害死亡文案
 - `assets/tt/textures/item/*.png`（11 张）与 `assets/tt/textures/mob_effect/*.png`（2 张）：经移植版 Sprite Fusion Pixel Snapper 网格对齐与调色板量化处理，全部为真 RGBA 且零半透明边缘像素（`semi = 0`）
 - `data/tt/curios/slots/{charm,necklace,head,belt,ring,bracelet,hands}.json`：沿用仓库 `data/prismwing/curios/slots/*.json` 写法，无 `replace: true`，保留 `["curios:tag", "kubecurios:whitelist"]`
+- `data/tt/curios/entities/player_slots.json`：为 `#curios:player_like` 挂载 `bracelet` 与 `hands` 两个饰品槽
 - `data/tt/damage_type/{warding_bond_sync,warding_bond_backlash,chaos_bolt}.json`：自定义伤害类型（`chaos_bolt` **不在**穿甲标签内，正常吃护甲）
 - `data/minecraft/tags/damage_type/bypasses_armor.json`：**唯一与仓库同名的文件**；已设为 `"replace": false` 并完整保留原有的 `"naic:clock_stop"`，合并前如其他分支新增了条目请手动并入 `values`
 
@@ -29,7 +30,7 @@
 
 1. **`CurioBuilder.slotGlow` 静态限制**：核对 KubeCurios `1.3.7` 的 `CurioBuilder.java` 后，`slotGlow(int rgb, String mode)` 仅接受静态色值与 `'solid' | 'pulse' | 'ready'`，不支持动态 Lambda。因此主动饰品统一使用 `'ready'` 静态辉光，`09` 刻意不挂静态辉光防剧透，各饰品动态状态改为通过 `.slotBadge`、`.slotBar` 与 `.dynamicTooltip` 表达。
 2. **`05` 吟游之琴银锭标签**：`server_scripts/tt_dnd_recipes.js` 使用 `#c:ingots/silver`（兼容 `anvilcraft:silver_ingot` 等银锭）；若包内移除该标签，直接替换为 `'anvilcraft:silver_ingot'` 即可。
-3. **LootJS `26.1.2-neoforge-4.0.0` 写法**：`server_scripts/tt_dnd_loot.js` 避开了 `Item.of(...)`，改为 `BuiltInRegistries.ITEM.getValue(Identifier.parse(...))` 与 `ConstantValue.exactly(...)`；若某战利品表 ID 在目标实例不存在，会打印 `[tt_dnd] 跳过不存在的战利品表` 并跳过，不会中断加载。
+3. **LootJS `26.1.2-neoforge-4.0.0` 写法**：`server_scripts/tt_dnd_loot.js` 避开了 `Item.of(...)`，改为 `BuiltInRegistries.ITEM.getValue(Identifier.parse(...))`，概率条件 `c.randomChance(chance)` 直接传入纯数字；若某战利品表 ID 在目标实例不存在，会打印 `[tt_dnd] 跳过不存在的战利品表` 并跳过，不会中断加载。
 4. **`MobEffect.modifyAttribute` 兜底**：`startup_scripts/tt_dnd_core.js` 对两个自定义药水的 `modifyAttribute` 加了 `try/catch`，若实例内 KubeJS 签名不同会自动回退到同 `Identifier` 的临时属性修饰符。
 5. **像素贴图尺寸**：10 件物品与 2 个状态图标为 `32×32` 画布，`concentration_amulet.png` 为 `24×24`（均为 1:1 真实像素网格无损导出，Minecraft 会自动按正方形 UV 缩放渲染）。
 
@@ -38,6 +39,15 @@
 - 全量 `.js` 文件通过 `node --check` 语法检查
 - 全量 `.json` 文件通过 UTF-8 与 JSON 解析校验
 - 交叉校验：全部 13 张贴图存在、为 RGBA、`alpha ∈ {0, 255}`；全部 `.script('tt:...')` 与 `CurioScripts.define('tt:...', ...)` 一一匹配；`bypasses_armor.json` 含 `"replace": false` 与 `"naic:clock_stop"` 且不含 `tt:chaos_bolt`；不含 `Item.of`（`tt_dnd_loot.js`）、`stack.id`、`.location()`、`displayClientMessage`、`madmans_dreams`、`minecraft:chain` 与 8 条吐槽语录/11 条风味短句逐字一致
+
+## 第 3 轮日志排查修复记录
+
+1. **主世界时钟 `ServerLevel#getGameTime()` 缺失**（`startup_scripts/tt_dnd_core.js`）：改用 `server.overworld().getLevelData().getGameTime()`（失败时回退 `server.getTickCount()`），修复睡醒事件、服务端 Tick、伤害前/死亡事件、登录同步以及依赖游戏刻的主动/Tick 回调。
+2. **`LivingDamageEvent$Post#getNewDamage()` 缺失**（`startup_scripts/tt_dnd_core.js`）：改用 `event.getHealthDamage()`（与 NeoForge `26.1.2` / `KubeCurios` 一致），保留 `LivingDamageEvent$Pre` 的 `getNewDamage()` / `setNewDamage()`。
+3. **`ItemStack#set` 触发 KubeJS `kjs$self` `IncompatibleClassChangeError`**（`server_scripts/tt_dnd_box_use.js`、`startup_scripts/tt_dnd_core.js`）：读取改走 `stack.getComponents()`，写入改走 `CustomData.set(DataComponents.CUSTOM_DATA, stack, tag)` 并附带 `DataComponentPatch` 回退；双匣启封与 `09` 投喂金粒均改为写入并回读校验成功后再消耗物品。
+4. **LootJS `4.0.0` 拒绝 `ConstantValue.exactly(chance)`**（`server_scripts/tt_dnd_loot.js`）：35 个目标表 ID 均已确认存在，概率参数改为纯数字 `chance`。
+5. **`bracelet` / `hands` 槽位未分配给玩家**：新增 `data/tt/curios/entities/player_slots.json`，将两槽挂到 `#curios:player_like`。
+6. **`07` 嘲讽、聊天播报与回调可观测性**（`startup_scripts/tt_dnd_core.js`、`startup_scripts/tt_dnd.js` 及 9 个 `startup_scripts/tt_dnd_<item>.js`）：聊天发送优先走 `sendSystemMessage`（回退双参版与 `tell` 并告警）；`07` 嘲讽移除空 `catch`，在非创造且 `mob.canAttack(player)` 时补设 `Mob#setLastHurtByMob(player)` 与 `setTarget(player)` 兜底，并在创造模式吸引数为 0 时于动作栏提示；核心 API 同时暴露至顶层 `var ttDnd` 与 `global.ttDnd`（含 `global.put`），9 个命名脚本改为顶层调用 `CurioScripts.define` 并在运行时缺失时报错一次，所有导出的回调均包裹异常日志（主动技能报错时自动退回冷却）。
 
 ## 游戏内运行验证清单（全部：未测）
 

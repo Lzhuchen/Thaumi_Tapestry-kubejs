@@ -6,6 +6,7 @@
   var Items = Java.loadClass('net.minecraft.world.item.Items')
   var ItemStack = Java.loadClass('net.minecraft.world.item.ItemStack')
   var DataComponents = Java.loadClass('net.minecraft.core.component.DataComponents')
+  var DataComponentPatch = Java.loadClass('net.minecraft.core.component.DataComponentPatch')
   var CustomData = Java.loadClass('net.minecraft.world.item.component.CustomData')
   var CompoundTag = Java.loadClass('net.minecraft.nbt.CompoundTag')
   var Component = Java.loadClass('net.minecraft.network.chat.Component')
@@ -17,12 +18,41 @@
     return typeof s.value === 'function' ? s.value() : s
   }
 
+  function writeCustomData(stack, tag) {
+    var err1 = null
+    try {
+      CustomData.set(DataComponents.CUSTOM_DATA, stack, tag)
+      return true
+    } catch (e1) {
+      err1 = e1
+    }
+    try {
+      var patch = DataComponentPatch.builder().set(DataComponents.CUSTOM_DATA, CustomData.of(tag)).build()
+      stack.applyComponents(patch)
+      return true
+    } catch (e2) {
+      console.error('[tt_dnd] 圣契双匣写入 CUSTOM_DATA 失败: ' + err1 + ' | fallback: ' + e2)
+      return false
+    }
+  }
+
+  function readPairId(stack) {
+    var comps = stack.getComponents()
+    var cd = comps != null ? comps.get(DataComponents.CUSTOM_DATA) : null
+    if (cd == null) return ''
+    return String(cd.copyTag().getStringOr('pair_id', ''))
+  }
+
   function makePairedBond(bondItem, pairId, pairCode) {
     var stack = new ItemStack(bondItem, 1)
     var tag = new CompoundTag()
     tag.putString('pair_id', pairId)
     tag.putString('pair_code', pairCode)
-    stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
+    if (!writeCustomData(stack, tag)) return null
+    if (readPairId(stack) !== pairId) {
+      console.error('[tt_dnd] 圣契双匣回读 pair_id 校验失败')
+      return null
+    }
     return stack
   }
 
@@ -51,14 +81,34 @@
 
     var pairId = String(UUID.randomUUID().toString())
     var pairCode = pairId.replace(/-/g, '').substring(0, 4).toUpperCase()
+    var bondA = null
+    var bondB = null
 
+    try {
+      bondA = makePairedBond(bondItem, pairId, pairCode)
+      bondB = bondA != null ? makePairedBond(bondItem, pairId, pairCode) : null
+    } catch (e) {
+      console.error('[tt_dnd] 启封圣契双匣异常: ' + e)
+      bondA = null
+      bondB = null
+    }
+
+    if (bondA == null || bondB == null) {
+      try {
+        player.sendOverlayMessage(Component.literal('启封圣契双匣失败，匣子未消耗（请查看日志）。').withColor(0xFF7B7B))
+      } catch (e2) {}
+      event.cancel()
+      return
+    }
+
+    // 确认两件成对项链均已写入并回读通过后，再进入冷却并消耗匣子
     cooldowns['addCooldown(net.minecraft.world.item.ItemStack,int)'](consumable, 5)
     if (!player.isCreative()) {
       consumable.shrink(1)
     }
 
-    giveOrDrop(player, makePairedBond(bondItem, pairId, pairCode))
-    giveOrDrop(player, makePairedBond(bondItem, pairId, pairCode))
+    giveOrDrop(player, bondA)
+    giveOrDrop(player, bondB)
 
     try {
       level['playSound(net.minecraft.world.entity.Entity,double,double,double,net.minecraft.sounds.SoundEvent,net.minecraft.sounds.SoundSource,float,float)'](

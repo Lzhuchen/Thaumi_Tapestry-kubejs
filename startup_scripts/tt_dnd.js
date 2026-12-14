@@ -3,7 +3,6 @@
 // 回调内均按需读取 global.ttDnd，不依赖启动脚本文件名加载顺序。
 (function () {
   var Component = Java.loadClass('net.minecraft.network.chat.Component')
-  var Style = Java.loadClass('net.minecraft.network.chat.Style')
 
   var SHIFT_TITLE = Component.literal('详细说明').withColor(0xD8DEE9)
   var COLOR_LORE = 0x9AA5B1
@@ -18,8 +17,8 @@
   var COLOR_ARCANE = 0xD8B4FE
 
   function styled(text, color, italic) {
-    var st = Style.EMPTY.withColor(color).withItalic(italic === true)
-    return Component.literal(text).setStyle(st)
+    var comp = Component.literal(text).withColor(color)
+    return comp.setStyle(comp.getStyle().withItalic(italic === true))
   }
 
   function lore(text) {
@@ -27,12 +26,17 @@
   }
 
   function detail(color, label, text) {
-    return Component.literal('[' + label + '] ').setStyle(Style.EMPTY.withColor(color).withItalic(false))
-      .append(Component.literal(text).setStyle(Style.EMPTY.withColor(COLOR_INFO).withItalic(false)))
+    return styled('[' + label + '] ', color, false)
+      .append(styled(text, COLOR_INFO, false))
   }
 
   function api() {
-    return global.ttDnd || null
+    if (typeof ttDnd !== 'undefined' && ttDnd) return ttDnd
+    if (typeof global !== 'undefined' && global) {
+      if (global.ttDnd) return global.ttDnd
+      if (typeof global.get === 'function') return global.get('ttDnd')
+    }
+    return null
   }
 
   function clientState() {
