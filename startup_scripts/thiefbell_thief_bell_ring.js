@@ -238,16 +238,24 @@
 
   // 判断目标是否是“别人的”载具或宠物：被驯服且主人不是佩戴者，或正被骑乘。
   // 用于容器偷取的归属保护，避免顺走他人宠物背包或公共载具里的东西。
+  // 26.1.2 的主人接口是 getOwnerReference()（EntityReference，用 matches 比较），
+  // 旧的 getOwnerUUID() 已移除；getOwner() 作为兜底。
   function ownedByOther(entity, wearer) {
     try {
       if (entity.isTame()) {
         let ownedByWearer = false
+        let resolved = false
         try {
-          ownedByWearer = entity.isOwnedBy(wearer)
-        } catch (error) {
+          const ref = entity.getOwnerReference()
+          if (ref != null) {
+            resolved = true
+            ownedByWearer = ref.matches(wearer)
+          }
+        } catch (error) { }
+        if (!resolved) {
           try {
             const owner = entity.getOwner()
-            if (owner != null && owner.equals(wearer)) ownedByWearer = true
+            if (owner != null) ownedByWearer = owner.equals(wearer)
           } catch (error2) { }
         }
         if (!ownedByWearer) return true
