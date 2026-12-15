@@ -83,7 +83,7 @@
           wearer.removeTag('thiefbell_veil_active')
           wearer.removeEffect($MobEffects.INVISIBILITY)
           try {
-            const speedFx = wearer.getEffect($MobEffects.SPEED)
+            let speedFx = wearer.getEffect($MobEffects.SPEED)
             if (speedFx != null && speedFx.getAmplifier() === 1) wearer.removeEffect($MobEffects.SPEED)
           } catch (error) { }
         }

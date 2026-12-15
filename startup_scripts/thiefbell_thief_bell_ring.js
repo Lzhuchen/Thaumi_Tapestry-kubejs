@@ -43,6 +43,8 @@
   const VEIL_NEUTRAL_INTERVAL = 20
   // 主动技期间上一次「保持中立」复扫的时间，按佩戴者 UUID 记
   const veilNeutralAt = {}
+  // 回调异常只告警一次，避免日志刷屏
+  let modWarned = false
   // 施放时间 / 代价窗口结束时间，按佩戴者 UUID 记在内存里（重启最多丢一次 10 秒的惩罚）
   const veilStartedAt = {}
   const veilPenaltyUntil = {}
@@ -75,11 +77,11 @@
   // 怪是否在意佩戴者：当前目标或最近造成伤害来源确为佩戴者。
   function targetsWearer(mob, wearer) {
     try {
-      const target = mob.getTarget()
+      let target = mob.getTarget()
       if (target != null && target.equals(wearer)) return true
     } catch (error) { }
     try {
-      const lastHurtByPlayer = mob.getLastHurtByPlayer()
+      let lastHurtByPlayer = mob.getLastHurtByPlayer()
       if (lastHurtByPlayer != null && lastHurtByPlayer.equals(wearer)) return true
     } catch (error) { }
     return false
@@ -106,17 +108,17 @@
   function entityTypeId(entity) {
     // 首选 KubeJS 重映射后的 getEntityType()
     try {
-      const key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getEntityType())
+      let key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getEntityType())
       if (key != null) return key.toString()
     } catch (error) { }
     // 退回原版方法名
     try {
-      const key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
+      let key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
       if (key != null) return key.toString()
     } catch (error) { }
     // 最后尝试 KubeJS 的 type 属性
     try {
-      const type = entity.type
+      let type = entity.type
       if (type != null) return type.toString()
     } catch (error) { }
     return ''
@@ -125,7 +127,7 @@
   // 生成物品；ID 无效时返回空栈。
   function itemOf(id) {
     try {
-      const stack = Item.of(id)
+      let stack = Item.of(id)
       return stack == null ? $ItemStack.EMPTY : stack
     } catch (error) {
       return $ItemStack.EMPTY
@@ -150,7 +152,7 @@
   function tradeResults(target) {
     const list = []
     try {
-      const offers = target.getOffers()
+      let offers = target.getOffers()
       if (offers != null) {
         // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外
         let result
@@ -248,7 +250,7 @@
         let ownedByWearer = false
         let resolved = false
         try {
-          const ref = entity.getOwnerReference()
+          let ref = entity.getOwnerReference()
           if (ref != null) {
             resolved = true
             ownedByWearer = ref.matches(wearer)
@@ -256,7 +258,7 @@
         } catch (error) { }
         if (!resolved) {
           try {
-            const owner = entity.getOwner()
+            let owner = entity.getOwner()
             if (owner != null) ownedByWearer = owner.equals(wearer)
           } catch (error2) { }
         }
@@ -375,11 +377,11 @@
     const key = mob.getUuid().toString()
     if (veilFollowRange[key] != null) return
     try {
-      const attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
+      let attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
       if (attr == null) return
       // ADD_VALUE 的负偏移，让总值归一为 1；移除 Modifier 后原值自动回来
-      const amount = 1 - attr.getBaseValue()
-      const mod = new $AttributeModifier(VEIL_FOLLOW_RANGE_ID, amount, $AttributeModifierOperation.ADD_VALUE)
+      let amount = 1 - attr.getBaseValue()
+      let mod = new $AttributeModifier(VEIL_FOLLOW_RANGE_ID, amount, $AttributeModifierOperation.ADD_VALUE)
       attr.addOrUpdateTransientModifier(mod)
       veilFollowRange[key] = { mob: mob, id: VEIL_FOLLOW_RANGE_ID, owner: ownerId }
     } catch (error) { }
@@ -391,7 +393,7 @@
     if (entry == null) return
     delete veilFollowRange[key]
     try {
-      const attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
+      let attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
       if (attr != null) attr.removeModifier(entry.id)
     } catch (error) { }
   }
@@ -413,7 +415,7 @@
     wearer.removeEffect($MobEffects.INVISIBILITY)
     // 迅捷 II（amplifier 1）也一并清掉；有其他速提升保留
     try {
-      const speedFx = wearer.getEffect($MobEffects.SPEED)
+      let speedFx = wearer.getEffect($MobEffects.SPEED)
       if (speedFx != null && speedFx.getAmplifier() === 1) wearer.removeEffect($MobEffects.SPEED)
     } catch (error) { }
     restoreFor(wearer.getUuid().toString())
@@ -447,10 +449,10 @@
       // 拉开 10 秒代价窗口（仅当距施放 ≤ VEIL_TICKS + 40）。
       global.thiefbellVeilPenaltyStart = function (wearer) {
         try {
-          const id = wearer.getUuid().toString()
-          const start = veilStartedAt[id] || 0
+          let id = wearer.getUuid().toString()
+          let start = veilStartedAt[id] || 0
           if (start <= 0) return
-          const now = wearer.level.getServer().overworld().getLevelData().getGameTime()
+          let now = wearer.level.getServer().overworld().getLevelData().getGameTime()
           if (now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
         } catch (error) { }
       }
@@ -521,59 +523,75 @@
     // 用玩家标签 thiefbell_sneak_fx 记录“这两个效果是本戒指施加的”，
     // 这样重连/重启后也能正确清理。
     equipmentModifiers(ctx) {
-      const wearer = ctx.entity()
-      const now = ctx.gameTime()
-      const hasFx = wearer.entityTags().contains('thiefbell_sneak_fx')
-      const active = veilActive(wearer, now)
+      try {
+        let wearer = ctx.entity()
+        let now = ctx.gameTime()
+        let hasFx = wearer.entityTags().contains('thiefbell_sneak_fx')
+        let active = veilActive(wearer, now)
 
-      // add_multiplied_total：在最终移速上乘 1.15
-      const speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
+        // add_multiplied_total：在最终移速上乘 1.15
+        let speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
 
-      // 主动隐身生效期间：不再叠加潜行的无限隐身；持续期间保持中立
-      // （按 VEIL_NEUTRAL_INTERVAL = 20 tick 节流复扫 32 格，含期间新索敌、新进入范围的怪；
-      //  只处理针对佩戴者的非 Boss 怪）。
-      if (active) {
+        // 主动隐身生效期间：不再叠加潜行的无限隐身；持续期间保持中立
+        // （按 VEIL_NEUTRAL_INTERVAL = 20 tick 节流复扫 32 格，含期间新索敌、新进入范围的怪；
+        //  只处理针对佩戴者的非 Boss 怪）。
+        if (active) {
+          if (hasFx) {
+            wearer.removeEffect($MobEffects.BLINDNESS)
+            wearer.removeTag('thiefbell_sneak_fx')
+          }
+          let wearerId = wearer.getUuid().toString()
+          let lastScan = veilNeutralAt[wearerId] || 0
+          if (now - lastScan >= VEIL_NEUTRAL_INTERVAL) {
+            veilNeutralAt[wearerId] = now
+            try { clearNearbyAggro(ctx, wearer, now, wearerId) } catch (error) { }
+          }
+          return speed
+        }
+
+        // 主动隐身已到期或标记残留：恢复被压低的追击范围，继续按普通潜行逻辑处理。
+        if (wearer.entityTags().contains('thiefbell_veil_active')) {
+          let wearerId = wearer.getUuid().toString()
+          let start = veilStartedAt[wearerId] || 0
+          delete veilStartedAt[wearerId]
+          delete veilNeutralAt[wearerId]
+          clearVeil(wearer)
+          // 只有「正常结束」才进入代价窗口：卸下后重戴留下的过期标记不罚
+          if (start > 0 && now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
+        } else {
+          restoreFor(wearer.getUuid().toString())
+        }
+
+        if (wearer.isShiftKeyDown()) {
+          // 每 5 tick 重复施加无妨：同等级只会重置时长，不会叠加
+          applyInfinite(ctx, wearer, $MobEffects.INVISIBILITY, 'minecraft:invisibility', 0)
+          applyInfinite(ctx, wearer, $MobEffects.BLINDNESS, 'minecraft:blindness', 2)
+          if (!hasFx) wearer.addTag('thiefbell_sneak_fx')
+
+          // 临时诊断：每 100 tick 打印一次当前状态与效果时长，定位后删除
+          if (wearer.tickCount % 100 === 0) {
+            let inv = wearer.getEffect($MobEffects.INVISIBILITY)
+            let blind = wearer.getEffect($MobEffects.BLINDNESS)
+            console.info('[thiefbell-dbg] shift=' + wearer.isShiftKeyDown() + ' hasFx=' + hasFx + ' active=' + active +
+              ' inv=' + (inv == null ? 'null' : inv.getDuration()) + ' blind=' + (blind == null ? 'null' : blind.getDuration()))
+          }
+          return speed
+        }
+
+        // 结束潜行：清掉本戒指施加的无限时长效果
         if (hasFx) {
+          wearer.removeEffect($MobEffects.INVISIBILITY)
           wearer.removeEffect($MobEffects.BLINDNESS)
           wearer.removeTag('thiefbell_sneak_fx')
         }
-        const wearerId = wearer.getUuid().toString()
-        const lastScan = veilNeutralAt[wearerId] || 0
-        if (now - lastScan >= VEIL_NEUTRAL_INTERVAL) {
-          veilNeutralAt[wearerId] = now
-          try { clearNearbyAggro(ctx, wearer, now, wearerId) } catch (error) { }
+        return speed
+      } catch (error) {
+        if (!modWarned) {
+          modWarned = true
+          console.warn('[thiefbell] equipmentModifiers 异常: ' + error)
         }
-        return speed
+        return CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
       }
-
-      // 主动隐身已到期或标记残留：恢复被压低的追击范围，继续按普通潜行逻辑处理。
-      if (wearer.entityTags().contains('thiefbell_veil_active')) {
-        const wearerId = wearer.getUuid().toString()
-        const start = veilStartedAt[wearerId] || 0
-        delete veilStartedAt[wearerId]
-        delete veilNeutralAt[wearerId]
-        clearVeil(wearer)
-        // 只有「正常结束」才进入代价窗口：卸下后重戴留下的过期标记不罚
-        if (start > 0 && now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
-      } else {
-        restoreFor(wearer.getUuid().toString())
-      }
-
-      if (wearer.isShiftKeyDown()) {
-        // 每 5 tick 重复施加无妨：同等级只会重置时长，不会叠加
-        applyInfinite(ctx, wearer, $MobEffects.INVISIBILITY, 'minecraft:invisibility', 0)
-        applyInfinite(ctx, wearer, $MobEffects.BLINDNESS, 'minecraft:blindness', 2)
-        if (!hasFx) wearer.addTag('thiefbell_sneak_fx')
-        return speed
-      }
-
-      // 结束潜行：清掉本戒指施加的无限时长效果
-      if (hasFx) {
-        wearer.removeEffect($MobEffects.INVISIBILITY)
-        wearer.removeEffect($MobEffects.BLINDNESS)
-        wearer.removeTag('thiefbell_sneak_fx')
-      }
-      return speed
     },
 
     // 主动技能（默认 V 键）：15 秒隐身 + 迅捷 II，施放瞬间清一次附近生物仇恨；
