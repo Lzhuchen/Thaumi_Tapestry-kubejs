@@ -43,30 +43,32 @@
       .texture('thiefbell:item/thief_bell_ring')
       // 默认折叠：只显示 2 行精简摘要 + KubeCurios 自动生成的「按住 Shift 查看 详细说明」
       .dynamicTooltip(ctx => {
-        ctx.line(styled('潜行：隐身、移速 +5%、周围生物失明 III', C_GOOD, false))
-        ctx.line(styled('偷取：击落携带物 50% · 掷战利品 40%', C_GOLD, false))
+        ctx.line(styled('佩戴：移速 +15% · 敌对察觉 -50%', C_GOOD, false))
+        ctx.line(styled('偷取：击落携带物 25% · 掷战利品 30%', C_GOLD, false))
       })
-      // 按住 Shift 展开：按功能分组、分色、逐条说明
+      // 按住 Shift 展开：每类信息只占一行，标签不重复，长句自动换行
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
         ctx.line(lore('铃声把你的脚步藏进别人耳朵里。'))
         ctx.blank()
-        ctx.line(detail(C_GOOD, '潜行', '自身隐身并失明 III，移速 +5%'))
-        ctx.line(detail(C_GOOD, '潜行', '周围 20 格生物失明 III，并被白色描边（仅你可见）'))
-        ctx.line(detail(C_CYAN, '侦测', '敌对生物察觉距离 -50%（常驻）'))
-        ctx.line(detail(C_GOLD, '偷取', '潜行攻击：50% 击落目标一件携带物'))
-        ctx.line(detail(C_GOLD, '偷取', '潜行攻击：40% 掷一次目标战利品表'))
-        ctx.line(detail(C_WARN, '上限', '每只生物战利品最多成功 2 次；最大生命 ≥200 无效'))
-        ctx.line(detail(C_BAD, '背刺', '背后潜行攻击伤害 ×2，击杀掉落翻倍'))
-        ctx.line(detail(C_CYAN, '按 V', '隐身 30 秒，效果结束后冷却 30 秒'))
-        ctx.line(detail(C_CYAN, '按 V', '立即并持续清除 32 格内生物仇恨'))
-        ctx.line(detail(C_CYAN, '按 V', '附近怪物追击范围压到最短，更快丢失仇恨'))
-        ctx.line(detail(C_INFO, '冷却', '冷却期间潜行、偷取等其他效果照常生效'))
-        ctx.line(detail(C_WARN, '限制', '隐身期间手持物与盔甲仍可见'))
+        ctx.line(detail(C_GOOD, '常驻', '移速 +15%，敌对生物察觉距离 -50%'))
+        ctx.line(detail(C_GOOD, '潜行', '自身隐身 + 失明 III，受到伤害 -10%'))
+        ctx.line(detail(C_GOOD, '描边', '周围 20 格生物白色高亮（仅自己可见）'))
+        ctx.line(detail(C_GOLD, '偷取', '潜行攻击：25% 击落携带物，30% 掷战利品'))
+        ctx.line(detail(C_WARN, '上限', '每只生物最多 2 次；最大生命 ≥200 无效'))
+        ctx.line(detail(C_BAD, '背刺', '背后潜行伤害 ×2，击杀掉落翻倍'))
+        ctx.line(detail(C_CYAN, '主动', '默认 V：隐身 + 迅捷 II 15 秒，清 32 格仇恨并压低追击范围'))
+        ctx.line(detail(C_BAD, '代价', '结束后 10 秒：造成伤害 -50%，受到伤害 +20%'))
+        ctx.line(detail(C_INFO, '冷却', '效果结束后 60 秒；期间潜行与偷取照常'))
+        ctx.line(detail(C_WARN, '限制', '隐身时手持物与盔甲仍可见'))
       })
       // 敌对怪物察觉距离 -50%（常驻，KubeCurios 没有“随潜行开关”的接口）
       .hostileDetectionRangePercent(-50)
-      // 主动技能：隐身 30 秒（600 tick）；冷却从激活起算 60 秒（1200 tick），即效果结束后再冷却 30 秒
-      .activeSkillCooldown(1200)
+      // 隐藏 KubeCurios 自动生成的属性/按键 tooltip 行，折叠态保持 2 行；
+      // 察觉距离与按键说明已写在上面的明细里。
+      .hideAttribute()
+      // 主动技能：隐身 + 迅捷 II 15 秒（300 tick）；冷却从效果结束起算 60 秒，
+      // 因此总冷却 = 300 + 1200 = 1500 tick（KubeCurios 的冷却从施放瞬间开始计时）
+      .activeSkillCooldown(1500)
       // 卸下戒指时：清理潜行效果和主动隐身，避免永久隐身或残留仇恨状态
       .onUnequip(ctx => {
         const wearer = ctx.entity()
@@ -79,6 +81,10 @@
           wearer.removeTag('thiefbell_veil_active')
           wearer.removeEffect($MobEffects.INVISIBILITY)
         }
+        // 命名效果没有卸下钩子：让效果脚本恢复被主动技压低的怪物追击范围
+        try {
+          if (typeof global !== 'undefined' && global.thiefbellRestoreVeil) global.thiefbellRestoreVeil(wearer)
+        } catch (error) { }
       })
       // 绑定命名效果；这里的 ID 必须和 CurioScripts.define 里的完全一致
       .script('thiefbell:thief_bell_ring')
