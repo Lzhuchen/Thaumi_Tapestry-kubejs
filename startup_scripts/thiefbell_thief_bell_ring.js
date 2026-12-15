@@ -38,6 +38,11 @@
   // 结束后进入 10 秒（200 tick）代价窗口：攻击伤害 -50%、受到伤害 +20%。
   const VEIL_TICKS = 300
   const VEIL_PENALTY_TICKS = 200
+  // 主动技期间「保持中立」复扫间隔（tick）：equipmentModifiers 每 5 tick 跑一次，
+  // 按 20 tick（1 秒）节流，避免窗口内每 5 tick 扫一次 32 格。
+  const VEIL_NEUTRAL_INTERVAL = 20
+  // 主动技期间上一次「保持中立」复扫的时间，按佩戴者 UUID 记
+  const veilNeutralAt = {}
   // 施放时间 / 代价窗口结束时间，按佩戴者 UUID 记在内存里（重启最多丢一次 10 秒的惩罚）
   const veilStartedAt = {}
   const veilPenaltyUntil = {}
@@ -81,9 +86,10 @@
   }
 
   // 随机击落目标一件非空槽位里的装备/手持物，并让它掉在原地。
-  // 对玩家不生效：攻击玩家不会因此掉物品。Boss 也生效，且不限制次数。
+  // 对玩家不生效：攻击玩家不会因此掉物品。Boss 也排除（避免扒光带装备的模组 Boss），普通怪不限次。
   function dropCarriedItem(target) {
     if (target instanceof $Player) return
+    if (isBoss(target)) return
 
     // 先收集所有非空槽位，避免选中空槽
     const candidates = carrySlots.filter(slot => !target.getItemBySlot(slot).isEmpty())
@@ -146,8 +152,10 @@
     try {
       const offers = target.getOffers()
       if (offers != null) {
+        // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外
+        let result
         for (let i = 0; i < offers.size(); i++) {
-          const result = offers.get(i).getResult()
+          result = offers.get(i).getResult()
           if (result != null && !result.isEmpty()) {
             list.push(result.copy())
           }
@@ -389,9 +397,12 @@
   }
 
   // 恢复某个佩戴者名下的全部怪物（技能结束、卸下、死亡时调用）。
+  // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外。
   function restoreFor(ownerId) {
-    for (const key in veilFollowRange) {
-      const entry = veilFollowRange[key]
+    let key
+    let entry
+    for (key in veilFollowRange) {
+      entry = veilFollowRange[key]
       if (entry != null && entry.owner === ownerId) restoreFollowRange(key)
     }
   }
@@ -439,7 +450,7 @@
           const id = wearer.getUuid().toString()
           const start = veilStartedAt[id] || 0
           if (start <= 0) return
-          const now = wearer.level.getServer().overworld().getGameTime()
+          const now = wearer.level.getServer().overworld().getLevelData().getGameTime()
           if (now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
         } catch (error) { }
       }
@@ -468,8 +479,10 @@
   // 只处理非 Boss 且当前目标/伤害来源确为佩戴者的怪。
   function clearNearbyAggro(ctx, wearer, now, ownerId) {
     const mobs = wearer.level.getEntitiesOfClass($Mob, wearer.getBoundingBox().inflate(32))
+    // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外。
+    let mob
     for (let i = 0; i < mobs.size(); i++) {
-      const mob = mobs.get(i)
+      mob = mobs.get(i)
       if (mob === wearer || !mob.isAlive() || mob.isRemoved()) continue
 
       // 排除 Boss：压低其视野只会伤害它
@@ -516,15 +529,20 @@
       // add_multiplied_total：在最终移速上乘 1.15
       const speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
 
-      // 主动隐身生效期间：不再叠加潜行的无限隐身；持续期间反复保持中立
-      // （equipmentModifiers 每 5 tick 跑一次，等于每 5 tick 复扫一次 32 格，
-      //  含期间新索敌、新进入范围的怪；只处理针对佩戴者的非 Boss 怪）。
+      // 主动隐身生效期间：不再叠加潜行的无限隐身；持续期间保持中立
+      // （按 VEIL_NEUTRAL_INTERVAL = 20 tick 节流复扫 32 格，含期间新索敌、新进入范围的怪；
+      //  只处理针对佩戴者的非 Boss 怪）。
       if (active) {
         if (hasFx) {
           wearer.removeEffect($MobEffects.BLINDNESS)
           wearer.removeTag('thiefbell_sneak_fx')
         }
-        try { clearNearbyAggro(ctx, wearer, now, wearer.getUuid().toString()) } catch (error) { }
+        const wearerId = wearer.getUuid().toString()
+        const lastScan = veilNeutralAt[wearerId] || 0
+        if (now - lastScan >= VEIL_NEUTRAL_INTERVAL) {
+          veilNeutralAt[wearerId] = now
+          try { clearNearbyAggro(ctx, wearer, now, wearerId) } catch (error) { }
+        }
         return speed
       }
 
@@ -533,6 +551,7 @@
         const wearerId = wearer.getUuid().toString()
         const start = veilStartedAt[wearerId] || 0
         delete veilStartedAt[wearerId]
+        delete veilNeutralAt[wearerId]
         clearVeil(wearer)
         // 只有「正常结束」才进入代价窗口：卸下后重戴留下的过期标记不罚
         if (start > 0 && now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
@@ -570,6 +589,7 @@
       // 新一次施放：清掉上一次留下的代价窗口标记，并记录本次施放时间（用于判断是否为正常结束）
       clearVeilPenalty(wearer)
       veilStartedAt[ownerId] = now
+      veilNeutralAt[ownerId] = now
       wearer.addTag('thiefbell_veil_active')
       clearSneakFx(wearer)
       applyTimedBuff(ctx, wearer)
