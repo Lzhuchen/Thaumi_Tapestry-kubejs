@@ -52,13 +52,13 @@
   // 判断攻击者是否位于目标背后 120° 扇区内。
   // 只比较水平朝向：目标视线方向与“目标指向攻击者”的夹角 > 120° 时算背刺。
   function isBehind(attacker, target) {
-    const look = target.getLookAngle()
-    const lookX = look.x()
-    const lookZ = look.z()
-    const dx = attacker.getX() - target.getX()
-    const dz = attacker.getZ() - target.getZ()
-    const length = Math.sqrt(dx * dx + dz * dz)
-    const lookLength = Math.sqrt(lookX * lookX + lookZ * lookZ)
+    var look = target.getLookAngle()
+    var lookX = look.x()
+    var lookZ = look.z()
+    var dx = attacker.getX() - target.getX()
+    var dz = attacker.getZ() - target.getZ()
+    var length = Math.sqrt(dx * dx + dz * dz)
+    var lookLength = Math.sqrt(lookX * lookX + lookZ * lookZ)
     return length >= 0.001 && lookLength >= 0.001 &&
       (lookX * dx + lookZ * dz) / (length * lookLength) < -0.5
   }
@@ -77,11 +77,11 @@
   // 怪是否在意佩戴者：当前目标或最近造成伤害来源确为佩戴者。
   function targetsWearer(mob, wearer) {
     try {
-      let target = mob.getTarget()
+      var target = mob.getTarget()
       if (target != null && target.equals(wearer)) return true
     } catch (error) { }
     try {
-      let lastHurtByPlayer = mob.getLastHurtByPlayer()
+      var lastHurtByPlayer = mob.getLastHurtByPlayer()
       if (lastHurtByPlayer != null && lastHurtByPlayer.equals(wearer)) return true
     } catch (error) { }
     return false
@@ -94,12 +94,12 @@
     if (isBoss(target)) return
 
     // 先收集所有非空槽位，避免选中空槽
-    const candidates = carrySlots.filter(slot => !target.getItemBySlot(slot).isEmpty())
+    var candidates = carrySlots.filter(slot => !target.getItemBySlot(slot).isEmpty())
     if (candidates.length === 0) return
 
     // 随机挑一个槽位，复制物品、清空槽位、生成掉落物
-    const slot = candidates[Math.floor(Math.random() * candidates.length)]
-    const stack = target.getItemBySlot(slot).copy()
+    var slot = candidates[Math.floor(Math.random() * candidates.length)]
+    var stack = target.getItemBySlot(slot).copy()
     target.setItemSlot(slot, $ItemStack.EMPTY)
     target.spawnAtLocation(stack, $Vec3.ZERO)
   }
@@ -108,17 +108,17 @@
   function entityTypeId(entity) {
     // 首选 KubeJS 重映射后的 getEntityType()
     try {
-      let key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getEntityType())
+      var key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getEntityType())
       if (key != null) return key.toString()
     } catch (error) { }
     // 退回原版方法名
     try {
-      let key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
+      var key = $BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
       if (key != null) return key.toString()
     } catch (error) { }
     // 最后尝试 KubeJS 的 type 属性
     try {
-      let type = entity.type
+      var type = entity.type
       if (type != null) return type.toString()
     } catch (error) { }
     return ''
@@ -127,7 +127,7 @@
   // 生成物品；ID 无效时返回空栈。
   function itemOf(id) {
     try {
-      let stack = Item.of(id)
+      var stack = Item.of(id)
       return stack == null ? $ItemStack.EMPTY : stack
     } catch (error) {
       return $ItemStack.EMPTY
@@ -136,7 +136,7 @@
 
   // 生成带药水效果的药水；组件写法不被接受时退回普通药水。
   function potionOf(effectId) {
-    let stack = $ItemStack.EMPTY
+    var stack = $ItemStack.EMPTY
     try {
       stack = Item.of('minecraft:potion[potion_contents={potion:"minecraft:' + effectId + '"}]')
     } catch (error) {
@@ -150,13 +150,13 @@
 
   // 从村民/流浪商人的交易栏里取出所有“商品”（交易结果）。
   function tradeResults(target) {
-    const list = []
+    var list = []
     try {
-      let offers = target.getOffers()
+      var offers = target.getOffers()
       if (offers != null) {
         // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外
-        let result
-        for (let i = 0; i < offers.size(); i++) {
+        var result
+        for (var i = 0; i < offers.size(); i++) {
           result = offers.get(i).getResult()
           if (result != null && !result.isEmpty()) {
             list.push(result.copy())
@@ -171,38 +171,38 @@
 
   // 从候选池里随机掉一件；池子为空时返回 false。
   function dropRandom(pool, target) {
-    const valid = pool.filter(stack => stack != null && !stack.isEmpty())
+    var valid = pool.filter(stack => stack != null && !stack.isEmpty())
     if (valid.length === 0) return false
-    const stack = valid[Math.floor(Math.random() * valid.length)]
+    var stack = valid[Math.floor(Math.random() * valid.length)]
     target.spawnAtLocation(stack.copy(), $Vec3.ZERO)
     return true
   }
 
   function tryDropMobLoot(wearer, target) {
     if (target.getMaxHealth() >= 200) return
-    const data = target.getPersistentData()
-    const used = data.getIntOr(lootCountKey, 0)
+    var data = target.getPersistentData()
+    var used = data.getIntOr(lootCountKey, 0)
     // 30% 掷取目标战利品表；每只生物最多成功 2 次，最大生命 ≥200 无效
     if (used >= 2 || Math.random() >= 0.3) return
-    const lootKey = target.getLootTable()
+    var lootKey = target.getLootTable()
     if (lootKey.isEmpty()) return
 
     // Match /loot spawn ... kill, but count only rolls that actually add an item entity.
-    const level = target.level
-    const params = new $LootParamsBuilder(level)
+    var level = target.level
+    var params = new $LootParamsBuilder(level)
       .withParameter($LootParams.THIS_ENTITY, target)
       .withParameter($LootParams.ORIGIN, target.position())
       .withParameter($LootParams.DAMAGE_SOURCE, level.damageSources().magic())
       .withParameter($LootParams.ATTACKING_ENTITY, wearer)
       .withParameter($LootParams.DIRECT_ATTACKING_ENTITY, wearer)
     if (wearer instanceof $Player) params.withParameter($LootParams.LAST_DAMAGE_PLAYER, wearer)
-    const table = level.getServer().reloadableRegistries().getLootTable(lootKey.get())
-    const loot = table.getRandomItems(params.create($LootParamSets.ENTITY))
-    let counted = false
-    for (let i = 0; i < loot.size(); i++) {
-      let stack = loot.get(i)
+    var table = level.getServer().reloadableRegistries().getLootTable(lootKey.get())
+    var loot = table.getRandomItems(params.create($LootParamSets.ENTITY))
+    var counted = false
+    for (var i = 0; i < loot.size(); i++) {
+      var stack = loot.get(i)
       if (stack.isEmpty()) continue
-      let drop = new $ItemEntity(level, target.getX(), target.getY() + 1, target.getZ(), stack.copy())
+      var drop = new $ItemEntity(level, target.getX(), target.getY() + 1, target.getZ(), stack.copy())
       drop.setDefaultPickUpDelay()
       if (level.addFreshEntity(drop) && !counted) {
         data.putInt(lootCountKey, used + 1)
@@ -226,15 +226,15 @@
 
   // 从容器里随机抽走一件非空物品并掉在原地；成功时返回 true。
   function snatchFromContainer(container, target) {
-    const size = container.getContainerSize()
-    const slots = []
-    for (let i = 0; i < size; i++) {
+    var size = container.getContainerSize()
+    var slots = []
+    for (var i = 0; i < size; i++) {
       if (!container.getItem(i).isEmpty()) slots.push(i)
     }
     if (slots.length === 0) return false
 
-    const index = slots[Math.floor(Math.random() * slots.length)]
-    const stack = container.getItem(index).copy()
+    var index = slots[Math.floor(Math.random() * slots.length)]
+    var stack = container.getItem(index).copy()
     container.setItem(index, $ItemStack.EMPTY)
     target.spawnAtLocation(stack, $Vec3.ZERO)
     return true
@@ -247,10 +247,10 @@
   function ownedByOther(entity, wearer) {
     try {
       if (entity.isTame()) {
-        let ownedByWearer = false
-        let resolved = false
+        var ownedByWearer = false
+        var resolved = false
         try {
-          let ref = entity.getOwnerReference()
+          var ref = entity.getOwnerReference()
           if (ref != null) {
             resolved = true
             ownedByWearer = ref.matches(wearer)
@@ -258,7 +258,7 @@
         } catch (error) { }
         if (!resolved) {
           try {
-            let owner = entity.getOwner()
+            var owner = entity.getOwner()
             if (owner != null) ownedByWearer = owner.equals(wearer)
           } catch (error2) { }
         }
@@ -278,28 +278,28 @@
   function dropSpecialLoot(target, wearer) {
     if (target instanceof $Player) return false
 
-    const data = target.getPersistentData()
+    var data = target.getPersistentData()
     if (data.getIntOr('thiefbell:special_steal_used', 0) >= 1) return false
 
-    const id = entityTypeId(target)
-    let dropped = false
+    var id = entityTypeId(target)
+    var dropped = false
 
     // 村民：交易商品 + 绿宝石 + 面包
     if (id === 'minecraft:villager') {
-      const pool = tradeResults(target)
+      var pool = tradeResults(target)
       pool.push(itemOf('minecraft:emerald'))
       pool.push(itemOf('minecraft:bread'))
       dropped = dropRandom(pool, target)
     } else if (id === 'minecraft:wandering_trader') {
       // 流浪商人：交易商品 + 绿宝石 + 奶桶 + 隐身药水
-      const pool = tradeResults(target)
+      var pool = tradeResults(target)
       pool.push(itemOf('minecraft:emerald'))
       pool.push(itemOf('minecraft:milk_bucket'))
       pool.push(potionOf('invisibility'))
       dropped = dropRandom(pool, target)
     } else if (id === 'minecraft:piglin') {
       // 猪灵：可交易商品 + 金锭（金锭权重更高）
-      const pool = [
+      var pool = [
         itemOf('minecraft:gold_ingot'),
         itemOf('minecraft:gold_ingot'),
         itemOf('minecraft:ender_pearl'),
@@ -318,7 +318,7 @@
       dropped = dropRandom(pool, target)
     } else if (id === 'minecraft:witch') {
       // 女巫：随机药水
-      const effects = [
+      var effects = [
         'healing', 'regeneration', 'swiftness', 'strength', 'poison',
         'slowness', 'weakness', 'harming', 'invisibility', 'fire_resistance',
         'water_breathing', 'night_vision', 'leaping', 'slow_falling'
@@ -327,7 +327,7 @@
     } else {
       // 有存储的生物：带箱子的骡/驴/羊驼、箱子矿车/船等
       if (ownedByOther(target, wearer)) return false
-      const container = containerOf(target)
+      var container = containerOf(target)
       if (container != null) dropped = snatchFromContainer(container, target)
     }
 
@@ -356,11 +356,11 @@
   // 避免喝隐身药水续杯、以及 persistentData.putLong 类型问题。
   function veilActive(wearer, now) {
     if (!wearer.entityTags().contains('thiefbell_veil_active')) return false
-    const id = wearer.getUuid().toString()
-    const start = veilStartedAt[id] || 0
+    var id = wearer.getUuid().toString()
+    var start = veilStartedAt[id] || 0
     if (start <= 0) return false
     if (now - start >= VEIL_TICKS) return false
-    const fx = wearer.getEffect($MobEffects.INVISIBILITY)
+    var fx = wearer.getEffect($MobEffects.INVISIBILITY)
     return fx != null && fx.getDuration() > 0
   }
 
@@ -374,14 +374,14 @@
 
   // 把某只被压低的怪物追击范围压到 1 格，用瞬态 AttributeModifier（不落盘）。
   function suppressFollowRange(mob, ownerId) {
-    const key = mob.getUuid().toString()
+    var key = mob.getUuid().toString()
     if (veilFollowRange[key] != null) return
     try {
-      let attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
+      var attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
       if (attr == null) return
       // ADD_VALUE 的负偏移，让总值归一为 1；移除 Modifier 后原值自动回来
-      let amount = 1 - attr.getBaseValue()
-      let mod = new $AttributeModifier(VEIL_FOLLOW_RANGE_ID, amount, $AttributeModifierOperation.ADD_VALUE)
+      var amount = 1 - attr.getBaseValue()
+      var mod = new $AttributeModifier(VEIL_FOLLOW_RANGE_ID, amount, $AttributeModifierOperation.ADD_VALUE)
       attr.addOrUpdateTransientModifier(mod)
       veilFollowRange[key] = { mob: mob, id: VEIL_FOLLOW_RANGE_ID, owner: ownerId }
     } catch (error) { }
@@ -389,11 +389,11 @@
 
   // 恢复某只怪物被压低前的追击范围（移除瞬态 Modifier）。
   function restoreFollowRange(key) {
-    const entry = veilFollowRange[key]
+    var entry = veilFollowRange[key]
     if (entry == null) return
     delete veilFollowRange[key]
     try {
-      let attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
+      var attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
       if (attr != null) attr.removeModifier(entry.id)
     } catch (error) { }
   }
@@ -401,8 +401,8 @@
   // 恢复某个佩戴者名下的全部怪物（技能结束、卸下、死亡时调用）。
   // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外。
   function restoreFor(ownerId) {
-    let key
-    let entry
+    var key
+    var entry
     for (key in veilFollowRange) {
       entry = veilFollowRange[key]
       if (entry != null && entry.owner === ownerId) restoreFollowRange(key)
@@ -415,7 +415,7 @@
     wearer.removeEffect($MobEffects.INVISIBILITY)
     // 迅捷 II（amplifier 1）也一并清掉；有其他速提升保留
     try {
-      let speedFx = wearer.getEffect($MobEffects.SPEED)
+      var speedFx = wearer.getEffect($MobEffects.SPEED)
       if (speedFx != null && speedFx.getAmplifier() === 1) wearer.removeEffect($MobEffects.SPEED)
     } catch (error) { }
     restoreFor(wearer.getUuid().toString())
@@ -432,8 +432,8 @@
 
   // 是否处于代价窗口；顺手清理已过期的记录。
   function veilPenaltyActive(wearer, now) {
-    const id = wearer.getUuid().toString()
-    const until = veilPenaltyUntil[id] || 0
+    var id = wearer.getUuid().toString()
+    var until = veilPenaltyUntil[id] || 0
     if (until > now) return true
     if (until > 0) delete veilPenaltyUntil[id]
     return false
@@ -449,10 +449,10 @@
       // 拉开 10 秒代价窗口（仅当距施放 ≤ VEIL_TICKS + 40）。
       global.thiefbellVeilPenaltyStart = function (wearer) {
         try {
-          let id = wearer.getUuid().toString()
-          let start = veilStartedAt[id] || 0
+          var id = wearer.getUuid().toString()
+          var start = veilStartedAt[id] || 0
           if (start <= 0) return
-          let now = wearer.level.getServer().overworld().getLevelData().getGameTime()
+          var now = wearer.level.getServer().overworld().getLevelData().getGameTime()
           if (now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
         } catch (error) { }
       }
@@ -480,10 +480,10 @@
   // 施放瞬间扫一次，主动技窗口内也随 equipmentModifiers（每 5 tick）复扫；
   // 只处理非 Boss 且当前目标/伤害来源确为佩戴者的怪。
   function clearNearbyAggro(ctx, wearer, now, ownerId) {
-    const mobs = wearer.level.getEntitiesOfClass($Mob, wearer.getBoundingBox().inflate(32))
+    var mobs = wearer.level.getEntitiesOfClass($Mob, wearer.getBoundingBox().inflate(32))
     // Rhino 2101.2.8：循环体内 const 在第二次迭代会出问题，声明放到循环外。
-    let mob
-    for (let i = 0; i < mobs.size(); i++) {
+    var mob
+    for (var i = 0; i < mobs.size(); i++) {
       mob = mobs.get(i)
       if (mob === wearer || !mob.isAlive() || mob.isRemoved()) continue
 
@@ -510,9 +510,9 @@
   CurioScripts.define('thiefbell:thief_bell_ring', {
     // 伤害结算前调用：潜行背刺 ×2；主动技结束后的代价窗口内攻击伤害 ×0.5。
     modifyOutgoingDamage(ctx) {
-      const wearer = ctx.entity()
-      const victim = ctx.target()
-      let factor = 1
+      var wearer = ctx.entity()
+      var victim = ctx.target()
+      var factor = 1
       if (victim != null && wearer.isShiftKeyDown() && isBehind(wearer, victim)) factor *= 2
       if (veilPenaltyActive(wearer, ctx.gameTime())) factor *= 0.5
       if (factor !== 1) return CurioEffects.multiplyDamage(factor)
@@ -523,14 +523,15 @@
     // 用玩家标签 thiefbell_sneak_fx 记录“这两个效果是本戒指施加的”，
     // 这样重连/重启后也能正确清理。
     equipmentModifiers(ctx) {
+      var wearerId
       try {
-        let wearer = ctx.entity()
-        let now = ctx.gameTime()
-        let hasFx = wearer.entityTags().contains('thiefbell_sneak_fx')
-        let active = veilActive(wearer, now)
+        var wearer = ctx.entity()
+        var now = ctx.gameTime()
+        var hasFx = wearer.entityTags().contains('thiefbell_sneak_fx')
+        var active = veilActive(wearer, now)
 
         // add_multiplied_total：在最终移速上乘 1.15
-        let speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
+        var speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
 
         // 主动隐身生效期间：不再叠加潜行的无限隐身；持续期间保持中立
         // （按 VEIL_NEUTRAL_INTERVAL = 20 tick 节流复扫 32 格，含期间新索敌、新进入范围的怪；
@@ -540,8 +541,8 @@
             wearer.removeEffect($MobEffects.BLINDNESS)
             wearer.removeTag('thiefbell_sneak_fx')
           }
-          let wearerId = wearer.getUuid().toString()
-          let lastScan = veilNeutralAt[wearerId] || 0
+          wearerId = wearer.getUuid().toString()
+          var lastScan = veilNeutralAt[wearerId] || 0
           if (now - lastScan >= VEIL_NEUTRAL_INTERVAL) {
             veilNeutralAt[wearerId] = now
             try { clearNearbyAggro(ctx, wearer, now, wearerId) } catch (error) { }
@@ -551,8 +552,8 @@
 
         // 主动隐身已到期或标记残留：恢复被压低的追击范围，继续按普通潜行逻辑处理。
         if (wearer.entityTags().contains('thiefbell_veil_active')) {
-          let wearerId = wearer.getUuid().toString()
-          let start = veilStartedAt[wearerId] || 0
+          wearerId = wearer.getUuid().toString()
+          var start = veilStartedAt[wearerId] || 0
           delete veilStartedAt[wearerId]
           delete veilNeutralAt[wearerId]
           clearVeil(wearer)
@@ -570,8 +571,8 @@
 
           // 临时诊断：每 100 tick 打印一次当前状态与效果时长，定位后删除
           if (wearer.tickCount % 100 === 0) {
-            let inv = wearer.getEffect($MobEffects.INVISIBILITY)
-            let blind = wearer.getEffect($MobEffects.BLINDNESS)
+            var inv = wearer.getEffect($MobEffects.INVISIBILITY)
+            var blind = wearer.getEffect($MobEffects.BLINDNESS)
             console.info('[thiefbell-dbg] shift=' + wearer.isShiftKeyDown() + ' hasFx=' + hasFx + ' active=' + active +
               ' inv=' + (inv == null ? 'null' : inv.getDuration()) + ' blind=' + (blind == null ? 'null' : blind.getDuration()))
           }
@@ -599,9 +600,9 @@
     // 冷却由注册脚本的 .activeSkillCooldown(1500) 处理：从施放起算 1500 tick，
     // 效果本身占 300 tick，因此效果结束后还要等 1200 tick（60 秒）才能再次施放。
     onActivate(ctx) {
-      const wearer = ctx.entity()
-      const now = ctx.gameTime()
-      const ownerId = wearer.getUuid().toString()
+      var wearer = ctx.entity()
+      var now = ctx.gameTime()
+      var ownerId = wearer.getUuid().toString()
       // 上一次残留（极端情况）先恢复，避免重复压低
       restoreFor(ownerId)
       // 新一次施放：清掉上一次留下的代价窗口标记，并记录本次施放时间（用于判断是否为正常结束）
@@ -616,14 +617,14 @@
 
     // 每 20 tick 刷新一次。停止潜行、离开范围或摘下戒指后，旧描边自然到期。
     onTick(ctx) {
-      const wearer = ctx.entity()
+      var wearer = ctx.entity()
       if (!(wearer instanceof $ServerPlayer) || !wearer.isShiftKeyDown()) return
 
-      const radius = 20
-      const targets = wearer.level.getEntitiesOfClass($LivingEntity, wearer.getBoundingBox().inflate(radius))
-      const x = wearer.getX(), y = wearer.getY(), z = wearer.getZ()
-      let target
-      for (let i = 0; i < targets.size(); i++) {
+      var radius = 20
+      var targets = wearer.level.getEntitiesOfClass($LivingEntity, wearer.getBoundingBox().inflate(radius))
+      var x = wearer.getX(), y = wearer.getY(), z = wearer.getZ()
+      var target
+      for (var i = 0; i < targets.size(); i++) {
         target = targets.get(i)
         if (target.equals(wearer) || target.isRemoved() || !target.isAlive()) continue
         if (target.distanceToSqr(x, y, z) <= radius * radius) {
@@ -635,8 +636,8 @@
     // 受伤前结算：潜行时受到伤害 ×0.9（-10%）；
     // 主动技结束后的代价窗口内受到伤害 ×1.2（+20%），两者叠乘。
     modifyIncomingDamage(ctx) {
-      const wearer = ctx.entity()
-      let factor = 1
+      var wearer = ctx.entity()
+      var factor = 1
       if (wearer.isShiftKeyDown()) factor *= 0.9
       if (veilPenaltyActive(wearer, ctx.gameTime())) factor *= 1.2
       if (factor !== 1) return CurioEffects.multiplyDamage(factor)
@@ -644,8 +645,8 @@
 
     // 命中后调用（含致命命中，但致命命中交给 EntityEvents.drops 处理掉落）
     onHit(ctx) {
-      const wearer = ctx.entity()
-      const target = ctx.target()
+      var wearer = ctx.entity()
+      var target = ctx.target()
       // 只有潜行、且目标还活着时才掷概率效果；已死亡的目标不再额外掉落，避免双倍收益
       if (!wearer.isShiftKeyDown() || !target.isAlive()) return
 
