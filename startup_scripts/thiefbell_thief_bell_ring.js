@@ -12,6 +12,9 @@
   const $LivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
   const $Mob = Java.loadClass('net.minecraft.world.entity.Mob')
   const $Attributes = Java.loadClass('net.minecraft.world.entity.ai.attributes.Attributes')
+  const $AttributeModifier = Java.loadClass('net.minecraft.world.entity.ai.attributes.AttributeModifier')
+  const $AttributeModifierOperation = Java.loadClass('net.minecraft.world.entity.ai.attributes.AttributeModifier$Operation')
+  const $Identifier = Java.loadClass('net.minecraft.resources.Identifier')
   const $Container = Java.loadClass('net.minecraft.world.Container')
   const $BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
   const $ItemEntity = Java.loadClass('net.minecraft.world.entity.item.ItemEntity')
@@ -26,8 +29,10 @@
     $EquipmentSlot.FEET, $EquipmentSlot.MAINHAND, $EquipmentSlot.OFFHAND
   ]
 
-  // 被压低追击范围的怪物：UUID -> { mob, value, owner }，技能结束或卸下时恢复
+  // 被压低追击范围的怪物：UUID -> { mob, id }，技能结束或卸下时移除瞬态 Modifier
   const veilFollowRange = {}
+  // 瞬态 Modifier 的 Identifier（独立、不落盘）
+  const VEIL_FOLLOW_RANGE_ID = $Identifier.parse('thiefbell:veil_follow_range')
 
   // 主动技参数：隐身 + 迅捷 II 持续 15 秒（300 tick）；
   // 结束后进入 10 秒（200 tick）代价窗口：攻击伤害 -50%、受到伤害 +20%。
@@ -51,10 +56,39 @@
       (lookX * dx + lookZ * dz) / (length * lookLength) < -0.5
   }
 
+  // Boss 判定：按仓库规范的 maxHealth > 101 或 #c:bosses 标签。
+  function isBoss(entity) {
+    try {
+      if (entity.getMaxHealth() > 101) return true
+    } catch (error) { }
+    try {
+      if (entity.entityTags().contains('#c:bosses')) return true
+    } catch (error) { }
+    return false
+  }
+
+  // 怪是否在意佩戴者：当前目标或最近造成伤害来源确为佩戴者。
+  function targetsWearer(mob, wearer) {
+    try {
+      const target = mob.getTarget()
+      if (target != null && target.equals(wearer)) return true
+    } catch (error) { }
+    try {
+      const lastHurtByPlayer = mob.getLastHurtByPlayer()
+      if (lastHurtByPlayer != null && lastHurtByPlayer.equals(wearer)) return true
+    } catch (error) { }
+    return false
+  }
+
   // 随机击落目标一件非空槽位里的装备/手持物，并让它掉在原地。
   // 对玩家不生效：攻击玩家不会因此掉物品。
   function dropCarriedItem(target) {
     if (target instanceof $Player) return
+    if (isBoss(target)) return
+
+    // 每只生物最多成功 1 次，避免连点扒光
+    const data = target.getPersistentData()
+    if (data.getIntOr('thiefbell:carry_count', 0) >= 1) return
 
     // 先收集所有非空槽位，避免选中空槽
     const candidates = carrySlots.filter(slot => !target.getItemBySlot(slot).isEmpty())
@@ -65,6 +99,7 @@
     const stack = target.getItemBySlot(slot).copy()
     target.setItemSlot(slot, $ItemStack.EMPTY)
     target.spawnAtLocation(stack, $Vec3.ZERO)
+    data.putInt('thiefbell:carry_count', 1)
   }
 
   // 取实体注册 ID，例如 minecraft:villager；取不到时返回空串。
@@ -206,8 +241,16 @@
   function ownedByOther(entity, wearer) {
     try {
       if (entity.isTame()) {
-        const owner = entity.getOwnerUUID()
-        if (owner != null && !owner.equals(wearer.getUUID())) return true
+        let ownedByWearer = false
+        try {
+          ownedByWearer = entity.isOwnedBy(wearer)
+        } catch (error) {
+          try {
+            const owner = entity.getOwner()
+            if (owner != null && owner.equals(wearer)) ownedByWearer = true
+          } catch (error2) { }
+        }
+        if (!ownedByWearer) return true
       }
     } catch (error) {
       // 不是可驯服生物
@@ -297,10 +340,14 @@
     }
   }
 
-  // 主动隐身是否仍在生效：用「标记 + 隐身药水剩余时间」判断，
-  // 避免 persistentData.putLong(long) 在 Rhino 里类型不匹配导致状态根本没写进去。
-  function veilActive(wearer) {
+  // 主动隐身是否仍在生效：用「标记 + 施放时间硬截止」判断，
+  // 避免喝隐身药水续杯、以及 persistentData.putLong 类型问题。
+  function veilActive(wearer, now) {
     if (!wearer.entityTags().contains('thiefbell_veil_active')) return false
+    const id = wearer.getUuid().toString()
+    const start = veilStartedAt[id] || 0
+    if (start <= 0) return false
+    if (now - start >= VEIL_TICKS) return false
     const fx = wearer.getEffect($MobEffects.INVISIBILITY)
     return fx != null && fx.getDuration() > 0
   }
@@ -313,18 +360,30 @@
     wearer.removeTag('thiefbell_sneak_fx')
   }
 
-  // 恢复某只怪物被压低前的追击范围，并清掉它身上的“压低标记”。
+  // 把某只被压低的怪物追击范围压到 1 格，用瞬态 AttributeModifier（不落盘）。
+  function suppressFollowRange(mob, ownerId) {
+    const key = mob.getUuid().toString()
+    if (veilFollowRange[key] != null) return
+    try {
+      const attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
+      if (attr == null) return
+      // ADD_VALUE 的负偏移，让总值归一为 1；移除 Modifier 后原值自动回来
+      const amount = 1 - attr.getBaseValue()
+      const mod = new $AttributeModifier(VEIL_FOLLOW_RANGE_ID, amount, $AttributeModifierOperation.ADD_VALUE)
+      attr.addOrUpdateTransientModifier(mod)
+      veilFollowRange[key] = { mob: mob, id: VEIL_FOLLOW_RANGE_ID, owner: ownerId }
+    } catch (error) { }
+  }
+
+  // 恢复某只怪物被压低前的追击范围（移除瞬态 Modifier）。
   function restoreFollowRange(key) {
     const entry = veilFollowRange[key]
     if (entry == null) return
     delete veilFollowRange[key]
     try {
-      if (entry.mob != null && !entry.mob.isRemoved()) {
-        const attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
-        if (attr != null) attr.setBaseValue(entry.value)
-      }
+      const attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
+      if (attr != null) attr.removeModifier(entry.id)
     } catch (error) { }
-    clearFollowRangeMark(entry.mob)
   }
 
   // 恢复某个佩戴者名下的全部怪物（技能结束、卸下、死亡时调用）。
@@ -335,45 +394,15 @@
     }
   }
 
-  // 把原值写进怪物自己的存档数据：内存记录一旦丢失（重启/崩溃/换脚本），
-  // 它下次被扫到时会按过期时间自救，不会永久停在 1 格视野。
-  // 用 putDouble 而不是 putLong，规避 Rhino 里 long 参数类型不匹配的问题。
-  function markFollowRange(mob, original, now) {
-    try {
-      const data = mob.getPersistentData()
-      data.putDouble('thiefbell:fr_original', original)
-      data.putDouble('thiefbell:fr_until', now + 1200)
-    } catch (error) { }
-  }
-
-  function clearFollowRangeMark(mob) {
-    try {
-      const data = mob.getPersistentData()
-      data.remove('thiefbell:fr_original')
-      data.remove('thiefbell:fr_until')
-    } catch (error) { }
-  }
-
-  // 若这只怪身上留着已过期的压低标记，就地还原并返回 true。
-  function restoreIfExpired(mob, now) {
-    try {
-      const data = mob.getPersistentData()
-      const until = data.getDouble('thiefbell:fr_until')
-      if (until <= 0 || until > now) return false
-      const original = data.getDouble('thiefbell:fr_original')
-      const attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
-      if (attr != null && original > 0) attr.setBaseValue(original)
-      clearFollowRangeMark(mob)
-      return true
-    } catch (error) {
-      return false
-    }
-  }
-
   // 清理主动隐身状态；效果到期或死亡时调用。
   function clearVeil(wearer) {
     if (wearer.entityTags().contains('thiefbell_veil_active')) wearer.removeTag('thiefbell_veil_active')
     wearer.removeEffect($MobEffects.INVISIBILITY)
+    // 迅捷 II（amplifier 1）也一并清掉；有其他速提升保留
+    try {
+      const speedFx = wearer.getEffect($MobEffects.SPEED)
+      if (speedFx != null && speedFx.getAmplifier() === 1) wearer.removeEffect($MobEffects.SPEED)
+    } catch (error) { }
     restoreFor(wearer.getUuid().toString())
   }
 
@@ -400,6 +429,17 @@
     if (typeof global !== 'undefined') {
       global.thiefbellRestoreVeil = function (wearer) {
         try { if (wearer != null) restoreFor(wearer.getUuid().toString()) } catch (error) { }
+      }
+      // onUnequip 在摘戒时调用：把仍在生效的主动技按“正常结束”处理，
+      // 拉开 10 秒代价窗口（仅当距施放 ≤ VEIL_TICKS + 40）。
+      global.thiefbellVeilPenaltyStart = function (wearer) {
+        try {
+          const id = wearer.getUuid().toString()
+          const start = veilStartedAt[id] || 0
+          if (start <= 0) return
+          const now = wearer.level.getServer().overworld().getGameTime()
+          if (now - start <= VEIL_TICKS + 40) startVeilPenalty(wearer, now)
+        } catch (error) { }
       }
     }
   } catch (error) { }
@@ -429,8 +469,10 @@
       const mob = mobs.get(i)
       if (mob === wearer || !mob.isAlive() || mob.isRemoved()) continue
 
-      // 上一次异常退出留下的过期标记：先还原，再按本次施放重新压低
-      restoreIfExpired(mob, now)
+      // 排除 Boss：压低其视野只会伤害它
+      if (isBoss(mob)) continue
+      // 只处理当前目标或造成伤害来源确为佩戴者的怪，避免强脱战队友/召唤物
+      if (!targetsWearer(mob, wearer)) continue
 
       ctx.clearAggro(mob, wearer)
       // CurioAggro.clear 不清原版 lastHurtByPlayer 报复记忆，这里补齐：
@@ -441,26 +483,8 @@
       try { mob.setLastHurtMob(null) } catch (error) { }
       try { mob.setAggressive(false) } catch (error) { }
 
-      // 追击范围压到 1 格：原值写进内存表 + 怪物存档，技能结束时恢复
-      const key = mob.getUuid().toString()
-      try {
-        const attr = mob.getAttribute($Attributes.FOLLOW_RANGE)
-        if (attr != null) {
-          if (veilFollowRange[key] == null) {
-            // 优先用上次写进怪物存档的原值，避免把已经压低的 1 当成原值
-            let original = attr.getBaseValue()
-            try {
-              const mark = mob.getPersistentData().getDouble('thiefbell:fr_original')
-              if (mark > 0) original = mark
-            } catch (error) { }
-            veilFollowRange[key] = { mob: mob, value: original, owner: ownerId }
-          }
-          const baseValue = veilFollowRange[key].value
-          attr.setBaseValue(1)
-          // 每次施放都刷新过期时间，覆盖“内存丢了但存档标记还在”的情况
-          markFollowRange(mob, baseValue, now)
-        }
-      } catch (error) { }
+      // 追击范围压到 1 格：用瞬态 AttributeModifier，结束技能时移除
+      suppressFollowRange(mob, ownerId)
     }
   }
 
@@ -484,7 +508,7 @@
       const wearer = ctx.entity()
       const now = ctx.gameTime()
       const hasFx = wearer.entityTags().contains('thiefbell_sneak_fx')
-      const active = veilActive(wearer)
+      const active = veilActive(wearer, now)
 
       // add_multiplied_total：在最终移速上乘 1.15
       const speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')

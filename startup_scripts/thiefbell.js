@@ -78,8 +78,14 @@
           wearer.removeTag('thiefbell_sneak_fx')
         }
         if (wearer.entityTags().contains('thiefbell_veil_active')) {
+          // 主动技仍在生效：按“正常结束”处理——拉开 10 秒代价窗口，并清理迅捷 II
+          try { if (typeof global !== 'undefined' && global.thiefbellVeilPenaltyStart) global.thiefbellVeilPenaltyStart(wearer) } catch (error) { }
           wearer.removeTag('thiefbell_veil_active')
           wearer.removeEffect($MobEffects.INVISIBILITY)
+          try {
+            const speedFx = wearer.getEffect($MobEffects.SPEED)
+            if (speedFx != null && speedFx.getAmplifier() === 1) wearer.removeEffect($MobEffects.SPEED)
+          } catch (error) { }
         }
         // 命名效果没有卸下钩子：让效果脚本恢复被主动技压低的怪物追击范围
         try {
