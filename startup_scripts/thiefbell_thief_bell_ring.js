@@ -568,14 +568,6 @@
           applyInfinite(ctx, wearer, $MobEffects.INVISIBILITY, 'minecraft:invisibility', 0)
           applyInfinite(ctx, wearer, $MobEffects.BLINDNESS, 'minecraft:blindness', 2)
           if (!hasFx) wearer.addTag('thiefbell_sneak_fx')
-
-          // 临时诊断：每 100 tick 打印一次当前状态与效果时长，定位后删除
-          if (wearer.tickCount % 100 === 0) {
-            var inv = wearer.getEffect($MobEffects.INVISIBILITY)
-            var blind = wearer.getEffect($MobEffects.BLINDNESS)
-            console.info('[thiefbell-dbg] shift=' + wearer.isShiftKeyDown() + ' hasFx=' + hasFx + ' active=' + active +
-              ' inv=' + (inv == null ? 'null' : inv.getDuration()) + ' blind=' + (blind == null ? 'null' : blind.getDuration()))
-          }
           return speed
         }
 
