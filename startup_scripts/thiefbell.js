@@ -53,7 +53,7 @@
         ctx.line(detail(C_GOOD, '常驻', '移速 +15%，敌对生物察觉距离 -50%'))
         ctx.line(detail(C_GOOD, '潜行', '自身隐身 + 失明 III，受到伤害 -10%'))
         ctx.line(detail(C_GOOD, '描边', '周围 20 格生物白色高亮（仅自己可见）'))
-        ctx.line(detail(C_GOLD, '偷取', '潜行攻击：25% 击落携带物，30% 掷战利品'))
+        ctx.line(detail(C_GOLD, '偷取', '25% 携带物 · 30% 战利品 · 10% 特殊物品（村民/猪灵/女巫/容器）'))
         ctx.line(detail(C_WARN, '上限', '每只生物最多 2 次；最大生命 ≥200 无效'))
         ctx.line(detail(C_BAD, '背刺', '背后潜行伤害 ×2，击杀掉落翻倍'))
         ctx.line(detail(C_CYAN, '主动', '默认 V：隐身 + 迅捷 II 15 秒，清 32 格仇恨并压低追击范围'))
