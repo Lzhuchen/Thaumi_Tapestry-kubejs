@@ -81,14 +81,9 @@
   }
 
   // 随机击落目标一件非空槽位里的装备/手持物，并让它掉在原地。
-  // 对玩家不生效：攻击玩家不会因此掉物品。
+  // 对玩家不生效：攻击玩家不会因此掉物品。Boss 也生效，且不限制次数。
   function dropCarriedItem(target) {
     if (target instanceof $Player) return
-    if (isBoss(target)) return
-
-    // 每只生物最多成功 1 次，避免连点扒光
-    const data = target.getPersistentData()
-    if (data.getIntOr('thiefbell:carry_count', 0) >= 1) return
 
     // 先收集所有非空槽位，避免选中空槽
     const candidates = carrySlots.filter(slot => !target.getItemBySlot(slot).isEmpty())
@@ -99,7 +94,6 @@
     const stack = target.getItemBySlot(slot).copy()
     target.setItemSlot(slot, $ItemStack.EMPTY)
     target.spawnAtLocation(stack, $Vec3.ZERO)
-    data.putInt('thiefbell:carry_count', 1)
   }
 
   // 取实体注册 ID，例如 minecraft:villager；取不到时返回空串。
@@ -469,8 +463,9 @@
     }
   }
 
-  // 施放主动技时执行一次：清除 32 格内生物对佩戴者的仇恨，并把追击范围压到最短。
-  // 只在激活瞬间扫描一次（投稿规范要求 tick 轮询不得高频大范围扫描）。
+  // 清除 32 格内「针对佩戴者」的仇恨，并把它们的追击范围压到最短。
+  // 施放瞬间扫一次，主动技窗口内也随 equipmentModifiers（每 5 tick）复扫；
+  // 只处理非 Boss 且当前目标/伤害来源确为佩戴者的怪。
   function clearNearbyAggro(ctx, wearer, now, ownerId) {
     const mobs = wearer.level.getEntitiesOfClass($Mob, wearer.getBoundingBox().inflate(32))
     for (let i = 0; i < mobs.size(); i++) {
@@ -521,12 +516,15 @@
       // add_multiplied_total：在最终移速上乘 1.15
       const speed = CurioEffects.attribute('minecraft:movement_speed', 0.15, 'add_multiplied_total')
 
-      // 主动隐身生效期间：不再叠加潜行的无限隐身，也不再重复清仇恨（只在施放时做一次）。
+      // 主动隐身生效期间：不再叠加潜行的无限隐身；持续期间反复保持中立
+      // （equipmentModifiers 每 5 tick 跑一次，等于每 5 tick 复扫一次 32 格，
+      //  含期间新索敌、新进入范围的怪；只处理针对佩戴者的非 Boss 怪）。
       if (active) {
         if (hasFx) {
           wearer.removeEffect($MobEffects.BLINDNESS)
           wearer.removeTag('thiefbell_sneak_fx')
         }
+        try { clearNearbyAggro(ctx, wearer, now, wearer.getUuid().toString()) } catch (error) { }
         return speed
       }
 
