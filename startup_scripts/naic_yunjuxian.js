@@ -12,6 +12,35 @@ const $FnParticleTypes = Java.loadClass('net.minecraft.core.particles.ParticleTy
 const $FnSoundEvents = Java.loadClass('net.minecraft.sounds.SoundEvents')
 const $FnSoundSource = Java.loadClass('net.minecraft.sounds.SoundSource')
 const $FnLivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
+const $FnPlayer = Java.loadClass('net.minecraft.world.entity.player.Player')
+const $FnVillager = Java.loadClass('net.minecraft.world.entity.npc.villager.Villager')
+const $FnTamableAnimal = Java.loadClass('net.minecraft.world.entity.TamableAnimal')
+const $FnOwnableEntity = Java.loadClass('net.minecraft.world.entity.OwnableEntity')
+const $FnInteractionHand = Java.loadClass('net.minecraft.world.InteractionHand')
+var $FnFTBChunksAPI = null
+var $FnFTBProtection = null
+try {
+  $FnFTBChunksAPI = Java.loadClass('dev.ftb.mods.ftbchunks.api.FTBChunksAPI')
+  $FnFTBProtection = Java.loadClass('dev.ftb.mods.ftbchunks.api.Protection')
+} catch (eFtbLoad) { }
+
+function isSweepProtected(player, entity) {
+  if (entity instanceof $FnPlayer || entity instanceof $FnVillager) return true
+  try { if (entity instanceof $FnTamableAnimal && entity.isTame()) return true } catch (e1) {}
+  try { if (entity instanceof $FnOwnableEntity && entity.getOwner() != null) return true } catch (e2) {}
+  if ($FnFTBChunksAPI && $FnFTBProtection) {
+    try {
+      var api = $FnFTBChunksAPI.api()
+      if (api && api.isManagerLoaded()) {
+        var mgr = api.getManager()
+        if (mgr && mgr.shouldPreventInteraction(player, $FnInteractionHand.MAIN_HAND, entity.blockPosition(), $FnFTBProtection.INTERACT_ENTITY, entity)) {
+          return true
+        }
+      }
+    } catch (eFtb) { return true }
+  }
+  return false
+}
 const $FnItemStack = Java.loadClass('net.minecraft.world.item.ItemStack')
 const $FnDataComponents = Java.loadClass('net.minecraft.core.component.DataComponents')
 const $FnRegistries = Java.loadClass('net.minecraft.core.registries.Registries')
@@ -265,6 +294,7 @@ function isBoss(target) {
   try {
     W.boss_tags = target.getType().getTags().toList()
     for (W.boss_i = 0; W.boss_i < W.boss_tags.size(); W.boss_i++) {
+      // 经 MC 26.1.2 javap 核验：TagKey 方法名仍为 location()（非 identifier()）
       if (String(W.boss_tags.get(W.boss_i).location()) === 'c:bosses') return true
     }
   } catch (e) {}
@@ -295,6 +325,7 @@ function sweepAround(player, target, dealt) {
     W.sp_e = W.sp_list.get(W.sp_i)
     if (!(W.sp_e instanceof $FnLivingEntity)) continue
     if (W.sp_e.isSpectator()) continue
+    if (isSweepProtected(player, W.sp_e)) continue
     try {
       if (W.sp_id !== '' && String(W.sp_e.uuid) === W.sp_id) continue
     } catch (e) {}
@@ -474,13 +505,14 @@ CurioScripts.define('naic:yunjuxian', {
     if (!(hpWant > 1)) hpWant = 1
     hpWant = Math.min(hpWant, p.getMaxHealth())
 
-    // 1.3.7：副作用进成功回调
+    // 1.3.7：副作用进成功回调（使用局部变量 s，避免多人同 tick 覆写 W.d_s）
     return CurioEffects.preventDeath(hpWant, after => {
       var target = after.entity()
       if (!target) return
-      W.d_s.cd = SAVE_COOLDOWN_TICKS
-      W.d_s.lock = LOCK_TICKS
-      W.d_s.dark = DARK_TICKS_TO_SWITCH
+      var s = st(target)
+      s.cd = SAVE_COOLDOWN_TICKS
+      s.lock = LOCK_TICKS
+      s.dark = DARK_TICKS_TO_SWITCH
       say(target, '真是不小心啊，笨蛋', 0xAA0000)
       target.invulnerableTime = 30
     })
@@ -524,6 +556,7 @@ CurioScripts.define('naic:yunjuxian', {
 
     W.h_threshold = isBoss(W.h_target) ? 0.05 : 0.10
     if (W.h_target.isAlive() && W.h_target.getHealth() <= W.h_target.getMaxHealth() * W.h_threshold) {
+      try { W.h_target.setLastHurtByPlayer(W.h_p, 100) } catch (eKillOwn) {}
       W.h_target.kill(W.h_p.level)
     }
   },
@@ -572,5 +605,33 @@ CurioScripts.define('naic:yunjuxian', {
     if (Math.floor(ctx.equippedTicks() / 20) % 4 === 0) W.t_p.heal(1)
   }
 })
+
+// 玩家登出与停服时清理 STATE 与 global.naicSaveCd，避免内存累积或切存档残留
+try {
+  var $FnLoggedOut = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerLoggedOutEvent')
+  NativeEvents.onEvent($FnLoggedOut, function (event) {
+    try {
+      var pl = event.getEntity()
+      if (pl == null) return
+      var uid = String(pl.uuid)
+      STATE.delete(uid)
+      if (global.naicSaveCd) delete global.naicSaveCd[uid]
+    } catch (eOut) {}
+  })
+} catch (eLoadOut) {}
+
+try {
+  var $FnServerStopping = Java.loadClass('net.neoforged.neoforge.event.server.ServerStoppingEvent')
+  NativeEvents.onEvent($FnServerStopping, function () {
+    try {
+      STATE.clear()
+      if (global.naicSaveCd) {
+        var ks = Object.keys(global.naicSaveCd)
+        var ki
+        for (ki = 0; ki < ks.length; ki++) delete global.naicSaveCd[ks[ki]]
+      }
+    } catch (eStop) {}
+  })
+} catch (eLoadStop) {}
 
 })()

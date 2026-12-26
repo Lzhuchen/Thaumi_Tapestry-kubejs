@@ -25,7 +25,7 @@
   var $MobEffects = Java.loadClass('net.minecraft.world.effect.MobEffects')
 
   var ID = 'naic:dead_tome'
-  // 免死走 KubeCurios 1.3.7 的统一优先级：手册 20，比双生低，比怀表高。
+  // 免死走 KubeCurios 1.3.7 的统一优先级：手册 20，比双生低，比怀表（-30）高。
   var COOLDOWN = 90 * 20
   var FEIGN_TICKS = 10 * 20
   var REGEN_INTERVAL = 40
@@ -131,7 +131,7 @@
     var lore = new $List()
     lore.add($Comp.literal('你把它背在身上，会感觉那些东西也爬到你的身上。').withColor(0xb9b3ce))
     lore.add($Comp.literal('常态：每 2 秒回复 1 颗心，吃饱和与饱食度。').withColor(0xb9b3ce))
-    lore.add($Comp.literal('濒死：锁 1 点生命 10 秒，免常规伤害；怕岩浆、爆炸、虚空。').withColor(0xb9b3ce))
+    lore.add($Comp.literal('濒死：锁 1 点生命 10 秒，免常规伤害；怕岩浆、爆炸、虚空、饥饿。').withColor(0xb9b3ce))
     lore.add($Comp.literal('欠账按饱和、饱食、最大生命抵扣，只有重生才归还。').withColor(0xb9b3ce))
 
     event.create(ID, 'kubecurios:curio')
@@ -140,7 +140,7 @@
       .texture('minecraft:item/book')
       .component($Dc.RARITY, $Rarity.RARE)
       .component($Dc.LORE, new $Lore(lore))
-      // 统一免死：优先级 20（双生 30 > 手册 20 > 鳞片 10 > 怀表 5），冷却与假死冷却一致
+      // 统一免死：优先级 20（双生 30 > 手册 20 > 鳞片 10 > 怀表 -30），冷却与假死冷却一致
       .fatalDamagePriority(20)
       .fatalDamageCooldown(COOLDOWN)
       .script(ID)
@@ -185,6 +185,8 @@
       var p = ctx.entity()
       if (!p) return null
       var src = ctx.damageSource()
+      // 必死伤害（naic:clock_stop / stack_overflow / null_dereference 等）严禁转为假死
+      if (src != null && src.is($DTags.BYPASSES_INVULNERABILITY)) return null
 
       // 读取并立即消费暂存的致死伤害，避免跨 tick 读到过期小额伤害
       var hasCtxDmg = false

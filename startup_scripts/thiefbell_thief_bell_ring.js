@@ -258,7 +258,7 @@
   }
 
   function tryDropMobLoot(wearer, target) {
-    if (target.getMaxHealth() >= 200) return
+    if (!target || (target instanceof $Player) || target.getMaxHealth() >= 200) return
     var data = target.getPersistentData()
     var used = data.getIntOr(lootCountKey, 0)
     // 30% 掷取目标战利品表；每只生物最多成功 2 次，最大生命 ≥200 无效
@@ -759,7 +759,7 @@
       var wearer = ctx.entity()
       var target = ctx.target()
       // 只有潜行、且目标还活着时才掷概率效果；已死亡的目标不再额外掉落，避免双倍收益
-      if (!wearer.isShiftKeyDown() || !target.isAlive()) return
+      if (!target || !wearer.isShiftKeyDown() || !target.isAlive()) return
 
       tryDropMobLoot(wearer, target)
 
@@ -785,7 +785,7 @@
     }
   })
 
-  // 玩家登出时清理内存中的冷却/同步/复扫时间戳，避免长期运行内存累积
+  // 玩家登出：恢复怪物追踪距离、若帷幕仍开启则触发惩罚防重登白嫖，并保留 carryStealReadyAt 冷却
   try {
     var $PlayerLoggedOutEvent = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerLoggedOutEvent')
     NativeEvents.onEvent($PlayerLoggedOutEvent, function (event) {
@@ -793,11 +793,36 @@
         var player = event.getEntity()
         if (player == null) return
         var uid = player.getUuid().toString()
-        delete carryStealReadyAt[uid]
+        restoreFor(uid)
+        if ((veilStartedAt[uid] || 0) > 0) {
+          startVeilPenalty(player, getNowTick(player))
+        }
         delete syncWasActive[uid]
         delete veilNeutralAt[uid]
         delete veilStartedAt[uid]
-        // veilPenaltyUntil 有意保留在内存中，防止通过重登跳过主动技结束后的 10 秒代价窗口
+        // carryStealReadyAt 与 veilPenaltyUntil 有意保留，防止通过重登重置 3 秒偷窃冷却或跳过 10 秒代价窗口
+      } catch (error) { }
+    })
+  } catch (error) { }
+
+  // 停服清理：恢复所有被压低追击距离的怪物并清空模块级缓存
+  try {
+    var $ServerStoppingEvent = Java.loadClass('net.neoforged.neoforge.event.server.ServerStoppingEvent')
+    NativeEvents.onEvent($ServerStoppingEvent, function () {
+      try {
+        var keys = Object.keys(veilFollowRange)
+        var i
+        for (i = 0; i < keys.length; i++) {
+          restoreFollowRange(keys[i])
+        }
+        var maps = [carryStealReadyAt, syncWasActive, veilNeutralAt, veilStartedAt, veilPenaltyUntil, veilFollowRange]
+        var m
+        var mk
+        var ks
+        for (m = 0; m < maps.length; m++) {
+          ks = Object.keys(maps[m])
+          for (mk = 0; mk < ks.length; mk++) delete maps[m][ks[mk]]
+        }
       } catch (error) { }
     })
   } catch (error) { }

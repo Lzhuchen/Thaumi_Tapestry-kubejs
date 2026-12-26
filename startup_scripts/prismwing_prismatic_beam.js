@@ -48,6 +48,14 @@ const prismwingPrismaticBeam = (() => {
   const readyDust = colors.map(color => new Dust(color, 0.95))
   const sendToWearer = 'sendParticles(net.minecraft.server.level.ServerPlayer,net.minecraft.core.particles.ParticleOptions,boolean,boolean,double,double,double,int,double,double,double,double)'
   let lastReadyCheck = -1
+  function spawnVfx(tag, fn) {
+    try {
+      return fn()
+    } catch (err) {
+      console.error('[PrismWing] 七曜光束 VFX (' + tag + ') 失败: ' + err)
+      return 0
+    }
+  }
 
   function play(level, at, sound, pitch) {
     level['playSound(net.minecraft.world.entity.Entity,double,double,double,net.minecraft.sounds.SoundEvent,net.minecraft.sounds.SoundSource,float,float)'](
@@ -195,6 +203,18 @@ const prismwingPrismaticBeam = (() => {
     }
   }
 
+  function rotForNormal(dir) {
+    var len = Math.sqrt(dir.x() * dir.x() + dir.y() * dir.y() + dir.z() * dir.z())
+    if (len < 1e-5) return [0, 0, 90]
+    var dx = dir.x() / len
+    var dy = Math.max(-1.0, Math.min(1.0, dir.y() / len))
+    var dz = dir.z() / len
+    var rz = Math.acos(dy) * 180.0 / Math.PI
+    var horiz = Math.sqrt(dx * dx + dz * dz)
+    var ry = horiz < 1e-4 ? 0.0 : Math.atan2(dz, -dx) * 180.0 / Math.PI
+    return [0.0, ry, rz]
+  }
+
   function detonateMark(cast, target) {
     const id = target.getId()
     if (cast.detonated.has(id)) return
@@ -207,6 +227,51 @@ const prismwingPrismaticBeam = (() => {
     if (target.isAlive()) extendArmorBreak(cast, target, markArmorDuration)
     const center = midpoint(target)
     cast.level.sendParticles(ParticleTypes.SNOWFLAKE, center.x(), center.y(), center.z(), 14, 0.45, 0.4, 0.45, 0.08)
+    var mRot = rotForNormal(cast.look)
+    spawnVfx('mark_shockwave', () => CuriosVfx.shockwave(cast.level, center, {
+      radius: 2.6,
+      rings: 1,
+      width: 0.09,
+      duration: 12,
+      fadeIn: 1,
+      fadeOut: 7,
+      color: 0x55eeff,
+      coreColor: 0xffffff
+    }))
+    spawnVfx('mark_geometry', () => CuriosVfx.geometry(cast.level, center, {
+      duration: 16,
+      fadeIn: 1,
+      fadeOut: 9,
+      layers: [
+        {
+          type: 'star',
+          rot: mRot,
+          points: 6,
+          step: 2,
+          radius: 1.9,
+          spin: 't * 5.0',
+          width: 0.09,
+          color: 0x7ceeff,
+          coreColor: 0xffffff,
+          hue: 'fract(u + t * 1.1)',
+          colorMix: 0.30,
+          scaleExpr: 'lerp(0.25, 1.45, smoothstep(0, 0.35, p))',
+          emissive: true
+        },
+        {
+          type: 'ring',
+          rot: mRot,
+          radius: 2.2,
+          spin: '-t * 4.0',
+          samples: 32,
+          width: 0.075,
+          color: 0xffffff,
+          coreColor: 0xffffff,
+          scaleExpr: 'lerp(0.3, 1.35, smoothstep(0, 0.35, p))',
+          emissive: true
+        }
+      ]
+    }))
   }
 
   function applyEffect(cast, beam, target, direction) {
@@ -255,6 +320,45 @@ const prismwingPrismaticBeam = (() => {
     // A target steers the next segment; it does not anchor either end of the ray.
     const options = { coreColor: 0xffffff, fadeInTicks: 1, fadeOutTicks: 6 }
     CuriosUtils.spawnBeam(cast.level, start, end, colors[beam.index], 0.09, 14, options)
+    // 节流：仅在第 2/6 段且偶数光束落点生成折射棱镜（42 -> 8 次，避免发包与叠加过绘卡顿）
+    if ((cast.segments === 2 || cast.segments === 6) && beam.index % 2 === 0) {
+      var bRot = rotForNormal(direction)
+      var bColor = colors[beam.index]
+      spawnVfx('bounce_geometry', () => CuriosVfx.geometry(cast.level, end, {
+        duration: 12,
+        fadeIn: 1,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'polygon',
+            rot: bRot,
+            points: 4,
+            step: 1,
+            radius: 0.58,
+            spin: 't * 4.8',
+            width: 0.065,
+            color: bColor,
+            coreColor: 0xffffff,
+            colorMix: 0.30,
+            scaleExpr: 'lerp(0.25, 1.15, smoothstep(0, 0.3, p))',
+            emissive: true
+          },
+          {
+            type: 'ring',
+            rot: bRot,
+            radius: 0.72,
+            spin: '-t * 3.6',
+            samples: 20,
+            width: 0.045,
+            color: bColor,
+            coreColor: 0xffffff,
+            colorMix: 0.22,
+            scaleExpr: 'lerp(0.2, 1.1, smoothstep(0, 0.35, p))',
+            emissive: true
+          }
+        ]
+      }))
+    }
     hitSegment(cast, beam, start, end, direction)
     beam.position = end
     beam.direction = direction
@@ -264,6 +368,69 @@ const prismwingPrismaticBeam = (() => {
     animate(cast.displays[0], 0.1, outerRotation, shrinkTicks)
     animate(cast.displays[1], 0.1, -180, shrinkTicks)
     play(cast.level, cast.center, Sounds.BEACON_ACTIVATE, 1.6)
+    var lRot = rotForNormal(cast.look)
+    spawnVfx('launch_shockwave', () => CuriosVfx.shockwave(cast.level, cast.center, {
+      yOffset: -1.1,
+      radius: 8.5,
+      rings: 2,
+      width: 0.16,
+      duration: 20,
+      fadeIn: 1,
+      fadeOut: 12,
+      color: 0x80f0ff,
+      coreColor: 0xffffff
+    }))
+    spawnVfx('launch_dome', () => CuriosVfx.shieldDome(cast.level, cast.center, {
+      kind: 'sphere',
+      radiusExpr: 'lerp(0.6, 3.6, smoothstep(0, 0.7, p))',
+      rings: 6,
+      segments: 12,
+      fillAlpha: 0.08,
+      wireframe: true,
+      duration: 16,
+      fadeIn: 1,
+      fadeOut: 9,
+      color: 0xb84dff,
+      coreColor: 0xffffff
+    }))
+    spawnVfx('launch_geometry', () => CuriosVfx.geometry(cast.level, cast.center, {
+      duration: 20,
+      fadeIn: 1,
+      fadeOut: 11,
+      layers: [
+        {
+          type: 'ring',
+          rot: lRot,
+          offset: [cast.look.x() * 1.4, cast.look.y() * 1.4, cast.look.z() * 1.4],
+          radius: circleRadius * 1.9,
+          spin: 't * 5.2',
+          samples: 48,
+          width: 0.13,
+          color: 0x4de6ff,
+          coreColor: 0xffffff,
+          hue: 'fract(u + t * 1.2)',
+          colorMix: 0.28,
+          scaleExpr: 'lerp(0.3, 1.3, smoothstep(0, 0.3, p))',
+          emissive: true
+        },
+        {
+          type: 'star',
+          rot: lRot,
+          offset: [cast.look.x() * 1.4, cast.look.y() * 1.4, cast.look.z() * 1.4],
+          points: 7,
+          step: 3,
+          radius: circleRadius * 1.65,
+          spin: '-t * 5.8',
+          width: 0.10,
+          color: 0xffa64d,
+          coreColor: 0xffffff,
+          hue: 'fract(u - t * 1.3 + 0.3)',
+          colorMix: 0.34,
+          scaleExpr: 'lerp(0.2, 1.25, smoothstep(0, 0.3, p))',
+          emissive: true
+        }
+      ]
+    }))
     cast.damage = cast.level.damageSources().source(DamageTypes.MAGIC, cast.player)
     for (let i = 0; i < colors.length; i++) {
       let angle = (outerRotation * Math.PI / 180) + i * Math.PI * 2 / colors.length
@@ -323,12 +490,96 @@ const prismwingPrismaticBeam = (() => {
     if (!loadedPath(level, eye, center)) return
     const cast = { player, server, level, look, right, center, up: right.cross(look), yaw, pitch,
       started: server.getTickCount(), animated: false, segments: 0, healed: 0, displays: [], beams: [], detonated: new Set() }
+    var castRot = rotForNormal(look)
     try {
       if (!spawnDisplay(cast, center, outerItem) || !spawnDisplay(cast, center.add(look.scale(0.04)), innerItem)) {
         clearDisplays(cast)
         return
       }
       play(level, center, Sounds.AMETHYST_BLOCK_CHIME, 0.55)
+      spawnVfx('cast_circle', () => CuriosVfx.geometry(level, center, {
+        duration: windup + shrinkTicks + 16,
+        fadeIn: 3,
+        fadeOut: 10,
+        layers: [
+          {
+            type: 'ring',
+            rot: castRot,
+            radius: circleRadius * 1.45,
+            spin: 't * 2.8',
+            samples: 48,
+            width: 0.105,
+            color: 0x80f0ff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.85)',
+            colorMix: 0.25,
+            scaleExpr: 'lerp(0.22, 1.15, smoothstep(0, 0.32, p)) * (1.0 - 0.82 * smoothstep(0.76, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'polygon',
+            rot: castRot,
+            points: 12,
+            step: 5,
+            radius: circleRadius * 1.25,
+            spin: '-t * 2.2',
+            width: 0.06,
+            color: 0xffee55,
+            coreColor: 0xffffff,
+            hue: 'fract(u - t * 0.7 + 0.2)',
+            colorMix: 0.30,
+            scaleExpr: 'lerp(0.18, 1.1, smoothstep(0, 0.34, p)) * (1.0 - 0.82 * smoothstep(0.76, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'star',
+            rot: castRot,
+            points: 7,
+            step: 3,
+            radius: circleRadius * 1.02,
+            spin: 't * 3.8',
+            width: 0.08,
+            color: 0xb84dff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.95 + 0.45)',
+            colorMix: 0.28,
+            scaleExpr: 'lerp(0.15, 1.08, smoothstep(0, 0.34, p)) * (1.0 - 0.82 * smoothstep(0.76, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'ring',
+            rot: castRot,
+            offset: [-look.x() * 0.45, -look.y() * 0.45, -look.z() * 0.45],
+            radius: circleRadius * 0.65,
+            spin: '-t * 4.5',
+            samples: 32,
+            width: 0.065,
+            color: 0xffffff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 1.2 + 0.65)',
+            colorMix: 0.38,
+            scaleExpr: 'lerp(0.12, 1.05, smoothstep(0, 0.32, p)) * (1.0 - 0.85 * smoothstep(0.76, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'orbit_trail',
+            count: 5,
+            exposure: 0.78,
+            samples: 24,
+            angle: 't * 4.2 + i * tau / count',
+            radius: 'lerp(2.5, 0.85, smoothstep(0, 0.45, p))',
+            tiltX: 0.35,
+            tiltZ: -0.25,
+            width: 0.058,
+            color: 0xffffff,
+            coreColor: 0xffffff,
+            hue: 'fract(t * 0.65 + i / count)',
+            colorMix: 0.25,
+            alphaExpr: '0.92 * (1.0 - smoothstep(0.72, 1.0, p))',
+            emissive: true
+          }
+        ]
+      }))
       casts.push(cast)
     } catch (error) {
       clearDisplays(cast)

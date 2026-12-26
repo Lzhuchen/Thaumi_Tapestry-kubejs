@@ -512,10 +512,13 @@
   function sourceMsgIdOf(source) {
     if (source == null) return ''
     try {
-      if (typeof source.getType === 'function') return String(source.getType() || '').toLowerCase()
+      if (typeof source.getMsgId === 'function') {
+        var mid = String(source.getMsgId() || '').toLowerCase()
+        if (mid) return mid
+      }
     } catch (e) { }
     try {
-      if (typeof source.getMsgId === 'function') return String(source.getMsgId() || '').toLowerCase()
+      if (typeof source.getType === 'function') return String(source.getType() || '').toLowerCase()
     } catch (e2) { }
     return ''
   }

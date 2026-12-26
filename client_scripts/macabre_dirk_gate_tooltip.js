@@ -129,7 +129,7 @@
     var mainHit = false
     var offHit = false
     try { mainHit = isDirk(player.getMainHandItem()) } catch (e) { }
-    try { offHit = isDirk(player.getOffHandItem()) } catch (e2) { }
+    try { offHit = isDirk(player.getOffhandItem()) } catch (e2) { }
     if (!isDirk(itemStack) && !mainHit && !offHit) return false
     return !canUseClient(player)
   }

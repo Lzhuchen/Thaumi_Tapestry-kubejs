@@ -15,6 +15,7 @@
   var $Comp = Java.loadClass('net.minecraft.network.chat.Component')
   var $MobEffects = Java.loadClass('net.minecraft.world.effect.MobEffects')
   var $PlayerRespawnEvent = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerRespawnEvent')
+  var $PlayerCloneEvent = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerEvent$Clone')
 
   var SCAR_ID = $Id.parse('naic:dead_tome_scar')
   var HOLD_ID = $Id.parse('naic:dead_tome_hold')
@@ -200,6 +201,23 @@
     try {
       p.sendOverlayMessage($Comp.literal('再生中 ' + Math.ceil((feignUntil - nowMs) / 1000) + ' 秒').withColor(0xAAAAAA))
     } catch (eMsg) {}
+  })
+
+  // 死亡克隆保底：显式将旧实体的 naicTomeScar 与死亡标记迁移至新 ServerPlayer，防止顶层 persistentData 丢失
+  NativeEvents.onEvent($PlayerCloneEvent, function (event) {
+    if (!event.isWasDeath()) return
+    var oldP = event.getOriginal()
+    var newP = event.getEntity()
+    if (!oldP || !newP || isClientSide(newP)) return
+    var oldScar = readFloat(oldP, KEY_SCAR)
+    try {
+      if (oldScar > 0) {
+        newP.persistentData.putFloat(KEY_SCAR, oldScar)
+      }
+      newP.persistentData.putBoolean(KEY_DIED, true)
+    } catch (eClone) {
+      console.warn('[naic_tome] 迁移伤痕持久化失败：' + eClone)
+    }
   })
 
   // 真死重生：改用原生 PlayerRespawnEvent 以排除末地通关返回传送门（isEndConquered()）

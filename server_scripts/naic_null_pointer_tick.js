@@ -6,6 +6,7 @@
   const $Identifier = Java.loadClass('net.minecraft.resources.Identifier')
   const $DmgRegistries = Java.loadClass('net.minecraft.core.registries.Registries')
   const $ResourceKey = Java.loadClass('net.minecraft.resources.ResourceKey')
+  const $PlayerRespawnEvent = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerRespawnEvent')
   const $Attr = Java.loadClass('net.minecraft.world.entity.ai.attributes.Attributes')
   const $AttrMod = Java.loadClass('net.minecraft.world.entity.ai.attributes.AttributeModifier')
   const $Op = Java.loadClass('net.minecraft.world.entity.ai.attributes.AttributeModifier$Operation')
@@ -101,9 +102,10 @@
       for (i = 0; i < list.size(); i++) {
         try { list.get(i).hurtServer(level, src, 20.0) } catch (e1) {}
       }
+      var shouldExecute = pl.getHealth() <= 8.0
       try { pl.hurtServer(level, pl.damageSources().source(LEAK_KEY), 8.0) } catch (e2) {}
       try {
-        if (pl.isAlive() && pl.getHealth() <= 8.0) pl.hurtServer(level, pl.damageSources().source(STACK_KEY), 20000.0)
+        if (shouldExecute && pl.isAlive()) pl.hurtServer(level, pl.damageSources().source(STACK_KEY), 20000.0)
       } catch (e4) {}
       sendBar(pl, '内存耗尽！')
     } catch (e0) {}
@@ -202,9 +204,10 @@
     } catch (eOut) {}
   })
 
-  PlayerEvents.respawned(event => {
+  NativeEvents.onEvent($PlayerRespawnEvent, function (event) {
     try {
-      var pl = event.player
+      if (event.isEndConquered()) return
+      var pl = event.getEntity()
       if (!pl) return
       clearAttrMods(pl)
       var pd = pl.persistentData

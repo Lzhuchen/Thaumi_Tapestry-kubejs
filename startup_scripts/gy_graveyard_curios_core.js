@@ -6,6 +6,8 @@
   var $LivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
   var $Mob = Java.loadClass('net.minecraft.world.entity.Mob')
   var $Enemy = Java.loadClass('net.minecraft.world.entity.monster.Enemy')
+  var $TamableAnimal = Java.loadClass('net.minecraft.world.entity.TamableAnimal')
+  var $OwnableEntity = Java.loadClass('net.minecraft.world.entity.OwnableEntity')
   var $MobEffects = Java.loadClass('net.minecraft.world.effect.MobEffects')
   var $MobEffectInstance = Java.loadClass('net.minecraft.world.effect.MobEffectInstance')
   var $Attributes = Java.loadClass('net.minecraft.world.entity.ai.attributes.Attributes')
@@ -270,6 +272,13 @@
     if (!entity || !(entity instanceof $LivingEntity)) return false
     if (entity instanceof $Player) return false
     if (entity.isRemoved() || !entity.isAlive()) return false
+    // 排除已驯服或有主实体（避免误伤自己或队友的 graveyard:ghouling 等仆从）
+    try {
+      if (entity instanceof $TamableAnimal && entity.isTame()) return false
+    } catch (e) { }
+    try {
+      if (entity instanceof $OwnableEntity && entity.getOwner() != null) return false
+    } catch (e2) { }
     if (entity instanceof $Enemy) return true
     return entityTypeId(entity).indexOf('graveyard:') === 0
   }
@@ -660,7 +669,7 @@
       notify(player, 'msg.gy.soul_buff', [String(nextStacks), String(maxSoulForTier(tier))], 0x7DD3FC)
     }
 
-    dealMagicDamage(player.level, target, player.level.damageSources().magic(), 1.5)
+    dealMagicDamage(player.level, target, player.level.damageSources().indirectMagic(player, player), 1.5)
     applyEffect(target, $MobEffects.SLOWNESS, 60, 0)
   }
 
@@ -787,10 +796,22 @@
 
   var lastKillTargetUuid = {} // wearerUuid -> { targetUuid, tick } 防重复结算
 
+  function isHostileUndead(entity) {
+    if (!entity || (entity instanceof $Player)) return false
+    try {
+      if (entity instanceof $TamableAnimal && entity.isTame()) return false
+    } catch (e) { }
+    try {
+      if (entity instanceof $OwnableEntity && entity.getOwner() != null) return false
+    } catch (e2) { }
+    if (!(entity instanceof $Enemy) && entityTypeId(entity).indexOf('graveyard:') !== 0) return false
+    return isUndead(entity)
+  }
+
   function onCurioKill(attacker, dead, tier) {
     if (!(attacker instanceof $ServerPlayer) || !attacker.isAlive()) return
     if (!dead || tier <= 0) return
-    if (!isUndead(dead)) return
+    if (!isHostileUndead(dead)) return
 
     var level = attacker.level
     var now = getGameTime(level)
@@ -851,7 +872,7 @@
       return
     }
 
-    if (!isUndead(dead)) return
+    if (!isHostileUndead(dead)) return
     var source = event.getSource()
     if (!source) return
     var attacker = getSourceEntity(source)
@@ -929,6 +950,37 @@
         delete lastShroudCheck[uid]
         delete lastKillTargetUuid[uid]
         delete lastSyncState[uid]
+      } catch (e) { }
+    })
+  } catch (e) { }
+
+  // 停服清理：恢复所有 reducedMobs 追踪距离并清空模块级缓存
+  try {
+    var $ServerStoppingEvent = Java.loadClass('net.neoforged.neoforge.event.server.ServerStoppingEvent')
+    NativeEvents.onEvent($ServerStoppingEvent, function () {
+      try {
+        var rKeys = Object.keys(reducedMobs)
+        var i
+        var entry
+        var attr
+        for (i = 0; i < rKeys.length; i++) {
+          entry = reducedMobs[rKeys[i]]
+          if (entry && entry.mob) {
+            try {
+              attr = entry.mob.getAttribute($Attributes.FOLLOW_RANGE)
+              if (attr != null) attr['removeModifier(net.minecraft.resources.Identifier)'](MOD_UNDEAD_DETECT)
+            } catch (eAttr) { }
+          }
+          delete reducedMobs[rKeys[i]]
+        }
+        var maps = [lastCombatAt, lastDecayAt, soulBuffUntil, lastKillHealAt, lastDim, lastShroudCheck, lastSyncState, lastKillTargetUuid]
+        var m
+        var mk
+        var ks
+        for (m = 0; m < maps.length; m++) {
+          ks = Object.keys(maps[m])
+          for (mk = 0; mk < ks.length; mk++) delete maps[m][ks[mk]]
+        }
       } catch (e) { }
     })
   } catch (e) { }

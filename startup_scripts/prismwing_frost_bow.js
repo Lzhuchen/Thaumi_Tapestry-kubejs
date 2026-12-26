@@ -805,6 +805,343 @@
     return true
   }
 
+  function rotForNormal(dir) {
+    var len = Math.sqrt(dir.x() * dir.x() + dir.y() * dir.y() + dir.z() * dir.z())
+    if (len < 1e-5) return [0, 0, 90]
+    var dx = dir.x() / len
+    var dy = Math.max(-1.0, Math.min(1.0, dir.y() / len))
+    var dz = dir.z() / len
+    var rz = Math.acos(dy) * 180.0 / Math.PI
+    var horiz = Math.sqrt(dx * dx + dz * dz)
+    var ry = horiz < 1e-4 ? 0.0 : Math.atan2(dz, -dx) * 180.0 / Math.PI
+    return [0.0, ry, rz]
+  }
+
+  function overloadVfxId(uid) {
+    return 'pw_bow_oc_' + uid
+  }
+
+  function spawnOverloadChargeVfx(player) {
+    var level = player.level
+    var uid = String(player.getUuid())
+    try {
+      CuriosVfx.shockwave(level, player, {
+        yOffset: 1.0,
+        follow: false,
+        radius: 4.5,
+        rings: 2,
+        width: 0.11,
+        duration: 18,
+        fadeIn: 1,
+        fadeOut: 10,
+        color: 0x4de6ff,
+        coreColor: 0xffffff
+      })
+      CuriosVfx.geometry(level, player, {
+        id: overloadVfxId(uid),
+        yOffset: 1.15,
+        follow: true,
+        duration: 240,
+        fadeIn: 5,
+        fadeOut: 8,
+        layers: [
+          {
+            type: 'orbit_trail',
+            count: 7,
+            exposure: 0.95,
+            samples: 48,
+            angle: 't * 3.1 + i * tau / count',
+            radius: '1.15 + 0.1 * sin(t * 4.5 + i)',
+            tiltX: 0.42,
+            tiltZ: -0.25,
+            width: 0.048,
+            color: 0x80f0ff,
+            coreColor: 0xffffff,
+            hue: 'fract(t * 0.55 + i / count)',
+            colorMix: 0.25,
+            emissive: true
+          },
+          {
+            type: 'ring',
+            rot: [20, 0, 0],
+            radius: 1.32,
+            spin: 't * 2.1',
+            samples: 64,
+            width: 0.045,
+            color: 0x4de6ff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.65)',
+            colorMix: 0.28,
+            alphaExpr: '0.68 + 0.22 * sin(t * 6.0)',
+            emissive: true
+          },
+          {
+            type: 'star',
+            rot: [-20, 0, 0],
+            points: 7,
+            step: 2,
+            radius: 1.12,
+            spin: '-t * 2.5',
+            width: 0.036,
+            color: 0xb84dff,
+            coreColor: 0xffffff,
+            hue: 'fract(u - t * 0.65 + 0.4)',
+            colorMix: 0.30,
+            alphaExpr: '0.62 + 0.2 * sin(t * 5.0)',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eOcVfx) { }
+  }
+
+  function removeOverloadChargeVfx(level, uid) {
+    if (level == null || !uid) return
+    try { CuriosVfx.remove(level, overloadVfxId(uid)) } catch (eRm) { }
+  }
+
+  function spawnBowMuzzleVfx(level, muzzle, look, isOverload) {
+    try {
+      var rot = rotForNormal(look)
+      if (isOverload) {
+        CuriosVfx.geometry(level, muzzle, {
+          duration: 24,
+          fadeIn: 1,
+          fadeOut: 12,
+          layers: [
+            {
+              type: 'ring',
+              rot: rot,
+              radius: 2.15,
+              spin: 't * 4.5',
+              samples: 64,
+              width: 0.12,
+              color: 0x80f0ff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 0.9)',
+              colorMix: 0.25,
+              scaleExpr: 'lerp(0.22, 1.35, smoothstep(0, 0.28, p))',
+              emissive: true
+            },
+            {
+              type: 'star',
+              rot: rot,
+              points: 7,
+              step: 3,
+              radius: 1.85,
+              spin: '-t * 5.2',
+              width: 0.095,
+              color: 0xb84dff,
+              coreColor: 0xffffff,
+              hue: 'fract(u - t * 1.1 + 0.5)',
+              colorMix: 0.30,
+              scaleExpr: 'lerp(0.18, 1.25, smoothstep(0, 0.32, p))',
+              emissive: true
+            },
+            {
+              type: 'ring',
+              rot: rot,
+              offset: [look.x() * 0.85, look.y() * 0.85, look.z() * 0.85],
+              radius: 1.2,
+              spin: 't * 6.0',
+              samples: 48,
+              width: 0.08,
+              color: 0xffffff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 1.3 + 0.25)',
+              colorMix: 0.38,
+              scaleExpr: 'lerp(0.15, 1.1, smoothstep(0, 0.25, p))',
+              emissive: true
+            }
+          ]
+        })
+      } else {
+        CuriosVfx.geometry(level, muzzle, {
+          duration: 14,
+          fadeIn: 1,
+          fadeOut: 9,
+          layers: [
+            {
+              type: 'ring',
+              rot: rot,
+              radius: 0.95,
+              spin: 't * 4.0',
+              samples: 48,
+              width: 0.07,
+              color: 0x4de6ff,
+              coreColor: 0xffffff,
+              scaleExpr: 'lerp(0.3, 1.25, smoothstep(0, 0.35, p))',
+              emissive: true
+            },
+            {
+              type: 'star',
+              rot: rot,
+              points: 6,
+              step: 2,
+              radius: 0.72,
+              spin: '-t * 4.5',
+              width: 0.05,
+              color: 0xb8f5ff,
+              coreColor: 0xffffff,
+              scaleExpr: 'lerp(0.2, 1.15, smoothstep(0, 0.35, p))',
+              emissive: true
+            }
+          ]
+        })
+      }
+    } catch (eMuz) { }
+  }
+
+  function spawnOverloadImpactVfx(level, pos) {
+    try {
+      CuriosVfx.shockwave(level, pos, {
+        radius: 7.5,
+        rings: 3,
+        width: 0.20,
+        duration: 26,
+        fadeIn: 1,
+        fadeOut: 14,
+        color: 0x66eeff,
+        coreColor: 0xffffff
+      })
+      CuriosVfx.shieldDome(level, pos, {
+        kind: 'sphere',
+        radiusExpr: 'lerp(0.6, 5.5, smoothstep(0, 1, p))',
+        rings: 10,
+        segments: 20,
+        fillAlpha: 0.14,
+        wireframe: true,
+        duration: 20,
+        fadeIn: 1,
+        fadeOut: 12,
+        color: 0x7ceeff,
+        coreColor: 0xffffff
+      })
+    } catch (eImp) { }
+  }
+
+  function spawnBarrageNodeVfx(level, pos, aimPos, color) {
+    try {
+      var dir = aimPos.subtract(pos)
+      var rot = rotForNormal(dir)
+      CuriosVfx.geometry(level, pos, {
+        duration: 18,
+        fadeIn: 3,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'ring',
+            rot: rot,
+            radius: 1.05,
+            spin: 't * 3.8',
+            samples: 48,
+            width: 0.075,
+            color: color,
+            coreColor: 0xffffff,
+            colorMix: 0.22,
+            scaleExpr: 'lerp(0.2, 1.15, smoothstep(0, 0.38, p)) * (1.0 - 0.75 * smoothstep(0.72, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'star',
+            rot: rot,
+            points: 6,
+            step: 2,
+            radius: 0.88,
+            spin: '-t * 4.2',
+            width: 0.055,
+            color: color,
+            coreColor: 0xffffff,
+            colorMix: 0.32,
+            scaleExpr: 'lerp(0.15, 1.05, smoothstep(0, 0.38, p)) * (1.0 - 0.75 * smoothstep(0.72, 1.0, p))',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eNodeVfx) { }
+  }
+
+  function spawnOverloadPathCircles(level, muzzle, beamEnd, look) {
+    try {
+      var delta = beamEnd.subtract(muzzle)
+      var len = delta.length()
+      if (len < 6.0) return
+      var dir = safeNormalize(delta, safeNormalize(look, new $Vec3(0, 0, 1)))
+      var rot = rotForNormal(dir)
+      var fracs = [0.25, 0.50, 0.75]
+      var idx
+      var d
+      var pos
+      var phase
+      var starPts
+      var starStep
+      var radiusBase
+      for (idx = 0; idx < fracs.length; idx++) {
+        d = len * fracs[idx]
+        if (d < 2.5 || d > len - 1.5) continue
+        pos = muzzle.add(dir.scale(d))
+        phase = (idx * 0.25).toFixed(2)
+        if (idx === 0) {
+          starPts = 7; starStep = 3; radiusBase = 2.05
+        } else if (idx === 1) {
+          starPts = 12; starStep = 5; radiusBase = 1.75
+        } else {
+          starPts = 6; starStep = 2; radiusBase = 2.30
+        }
+        CuriosVfx.geometry(level, pos, {
+          duration: 28 + idx * 2,
+          fadeIn: 2,
+          fadeOut: 14,
+          layers: [
+            {
+              type: 'ring',
+              rot: rot,
+              radius: radiusBase,
+              spin: (idx % 2 === 0 ? 't * 3.4' : '-t * 3.4'),
+              samples: 64,
+              width: 0.105,
+              color: 0x80f0ff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 0.85 + ' + phase + ')',
+              colorMix: 0.26,
+              scaleExpr: 'lerp(0.18, 1.32, smoothstep(0, 0.24, p))',
+              emissive: true
+            },
+            {
+              type: 'star',
+              rot: rot,
+              points: starPts,
+              step: starStep,
+              radius: radiusBase * 0.86,
+              spin: (idx % 2 === 0 ? '-t * 4.2' : 't * 4.2'),
+              width: 0.08,
+              color: 0xb84dff,
+              coreColor: 0xffffff,
+              hue: 'fract(u - t * 0.95 + ' + phase + ' + 0.35)',
+              colorMix: 0.30,
+              scaleExpr: 'lerp(0.14, 1.24, smoothstep(0, 0.26, p))',
+              emissive: true
+            },
+            {
+              type: 'ring',
+              rot: rot,
+              radius: radiusBase * 0.56,
+              spin: (idx % 2 === 0 ? 't * 5.2' : '-t * 5.2'),
+              samples: 48,
+              width: 0.06,
+              color: 0xffffff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 1.15 + ' + phase + ' + 0.6)',
+              colorMix: 0.38,
+              scaleExpr: 'lerp(0.12, 1.12, smoothstep(0, 0.22, p))',
+              emissive: true
+            }
+          ]
+        })
+      }
+    } catch (ePath) { }
+  }
+
   // ---- T3 满蓄力即时射线 & 虹耀过载 ----
 
   function spawnRayRings(level, start, end, look) {
@@ -1083,9 +1420,12 @@
       try {
         spawnOverloadRainbowRay(level, muzzle, beamEnd, look)
         spawnRayRings(level, muzzle, beamEnd, look)
+        spawnBowMuzzleVfx(level, muzzle, look, true)
+        spawnOverloadPathCircles(level, muzzle, beamEnd, look)
       } catch (eB1) { }
     } else {
       try {
+        spawnBowMuzzleVfx(level, muzzle, look, false)
         CuriosUtils.spawnBeam(level, muzzle, beamEnd, 0xE6FFFF, 0.16, 16, {
           coreColor: 0xFFFFFF,
           fadeInTicks: 1,
@@ -1180,15 +1520,18 @@
     }
 
     if (isOverload) {
+      removeOverloadChargeVfx(level, String(player.getUuid()))
       spawnOverloadRecoilRainbow(level, muzzle, look)
       broadcastCameraShake(level, player.position(), 18.0, 9, 2.0)
       if (firstHitTarget != null) {
+        spawnOverloadImpactVfx(level, firstHitEntry.hitPos)
         broadcastCameraShake(level, firstHitEntry.hitPos, 24.0, 9, 2.2)
         if (!firstIsCrystal) {
           startOverloadBarrage(player, level, firstHitTarget, firstHalfMult * powerMult)
         }
         startCurveRibbon(player, level, beamEnd, look, hitIdSet, firstHalfMult * powerMult)
       } else if (blockClip != null && blockClip.getType() !== $HitType.MISS) {
+        spawnOverloadImpactVfx(level, blockEnd)
         broadcastCameraShake(level, blockEnd, 24.0, 8, 1.1)
         level.sendParticles($ParticleTypes.SNOWFLAKE, blockEnd.x(), blockEnd.y(), blockEnd.z(), 24, 0.5, 0.5, 0.5, 0.08)
       }
@@ -1270,13 +1613,15 @@
       activeIds.add(uid)
       ws = WING_ACTIVE.get(uid)
       if (!ws) {
-        ws = { activatedAt: serverTick, lastSustain: serverTick, lastAmbient: serverTick }
+        ws = { level: pl.level, activatedAt: serverTick, lastSustain: serverTick, lastAmbient: serverTick, lastVfxRenew: serverTick }
         WING_ACTIVE.set(uid, ws)
         emitWingParticles(pl.level, pl, 20, 0.22, 0.42)
+        spawnOverloadChargeVfx(pl)
         playSound(pl.level, pl.getEyePosition(), $Sounds.AMETHYST_BLOCK_CHIME, 0.8, 1.85)
         playSound(pl.level, pl.getEyePosition(), $Sounds.AMETHYST_BLOCK_CHIME, 0.65, 1.35)
         playSound(pl.level, pl.getEyePosition(), $Sounds.BEACON_AMBIENT, 2.0, 1.0)
       } else {
+        ws.level = pl.level
         if (serverTick - ws.lastSustain >= 3) {
           ws.lastSustain = serverTick
           emitWingParticles(pl.level, pl, 5, 0.18, 0.34)
@@ -1285,10 +1630,17 @@
           ws.lastAmbient = serverTick
           playSound(pl.level, pl.getEyePosition(), $Sounds.BEACON_AMBIENT, 2.0, 1.0)
         }
+        if (serverTick - ws.lastVfxRenew >= 200) {
+          ws.lastVfxRenew = serverTick
+          spawnOverloadChargeVfx(pl)
+        }
       }
     }
-    WING_ACTIVE.forEach(function (_, k) {
-      if (!activeIds.has(k)) WING_ACTIVE.delete(k)
+    WING_ACTIVE.forEach(function (st, k) {
+      if (!activeIds.has(k)) {
+        removeOverloadChargeVfx(st.level, k)
+        WING_ACTIVE.delete(k)
+      }
     })
   }
 
@@ -1493,6 +1845,7 @@
             node.done = true
             continue
           }
+          spawnBarrageNodeVfx(level, node.pos, aimPos, node.color)
         }
         allDone = false
         continue
@@ -2000,6 +2353,7 @@
     event.setAmount(arrowCtx.pierceBase)
     PENDING_PIERCE.set(target.getId(), {
       arrowKey: String(arrowCtx.arrow.getUuid()),
+      recordedAt: getServerTick(target.level),
       tier: arrowCtx.tier,
       shooter: arrowCtx.shooter,
       level: arrowCtx.level,
@@ -2105,6 +2459,11 @@
     var id = target.getId()
     var pCtx = PENDING_PIERCE.get(id)
     if (!pCtx) return
+    var src = event.getSource()
+    var direct = null
+    try { if (src != null) direct = src.getImmediate() } catch (eImm) { }
+    // 校验本次受伤来源箭矢与 PENDING_PIERCE 记录一致，防止跨事件过期串伤
+    if (!(direct instanceof $AbstractArrow) || String(direct.getUuid()) !== pCtx.arrowKey) return
     PENDING_PIERCE.delete(id)
     TRACKED_ARROWS.delete(pCtx.arrowKey)
     finishThreeStageAfterPierce(pCtx, target, getServerTick(target.level))
@@ -2187,6 +2546,11 @@
     // 4. 每 40 tick 清理过期状态并按需同步手持霜虹弓玩家
     if (tick % 40 === 0) {
       try {
+        PENDING_PIERCE.forEach(function (entry, k) {
+          if (entry == null || tick - (entry.recordedAt || 0) > 20) {
+            PENDING_PIERCE.delete(k)
+          }
+        })
         CONTROL_CD.forEach(function (until, k) {
           if (tick >= until) CONTROL_CD.delete(k)
         })
@@ -2243,6 +2607,9 @@
       RAINBOW_MARKS.forEach(function (entry, k) {
         if (entry.level === level) RAINBOW_MARKS.delete(k)
       })
+      PENDING_PIERCE.forEach(function (entry, k) {
+        if (entry.level === level) PENDING_PIERCE.delete(k)
+      })
     }
   }
 
@@ -2258,6 +2625,8 @@
     var pl = event.getEntity()
     if (pl == null) return
     var uid = String(pl.getUuid())
+    var ws = WING_ACTIVE.get(uid)
+    if (ws) removeOverloadChargeVfx(ws.level, uid)
     WING_ACTIVE.delete(uid)
     RAINBOW_MARKS.delete(uid)
     OVERLOAD_READY.delete(uid)

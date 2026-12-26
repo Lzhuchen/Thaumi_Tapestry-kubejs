@@ -12,6 +12,7 @@ var ttDnd = (function () {
   var TamableAnimal = Java.loadClass('net.minecraft.world.entity.TamableAnimal')
   var OwnableEntity = Java.loadClass('net.minecraft.world.entity.OwnableEntity')
   var ArmorStand = Java.loadClass('net.minecraft.world.entity.decoration.ArmorStand')
+  var Villager = Java.loadClass('net.minecraft.world.entity.npc.villager.Villager')
   var AbstractHorse = Java.loadClass('net.minecraft.world.entity.animal.equine.AbstractHorse')
   var Projectile = Java.loadClass('net.minecraft.world.entity.projectile.Projectile')
   var EntityType = Java.loadClass('net.minecraft.world.entity.EntityType')
@@ -1711,7 +1712,7 @@ var ttDnd = (function () {
     if (right.lengthSqr() > 0.0001) right = right.normalize().scale(0.18)
     var start = player.getEyePosition().add(0, -0.14, 0).add(right).add(look.scale(0.35))
     var hit = raycastLiving(player, 24.0, 0.45, function (e) {
-      return !(e instanceof Player)
+      return !(e instanceof Player) && !(e instanceof ArmorStand) && !(e instanceof Villager) && !isTamedOrOwned(e)
     })
     var elem = pickChaosElement()
     var end = hit.entity != null ? boxCenter(hit.entity) : hit.pos
@@ -2705,6 +2706,36 @@ var ttDnd = (function () {
       removeTransientAttr(player, Attributes.SCALE, MOD_RING_SCALE)
     }
     clearBondAttrs(player)
+    bondsDirty = true
+  })
+
+  // 停服清理：清空所有模块级临时 Map/Set 与延迟队列，避免单人切存档残留
+  onNative(Priority.NORMAL, 'server.ServerStoppingEvent', function () {
+    var i
+    for (i = 0; i < tempSheep.length; i++) {
+      try {
+        if (tempSheep[i] && tempSheep[i].entity) tempSheep[i].entity.discard()
+      } catch (eSheep) { }
+    }
+    tempSheep.length = 0
+    pendingTasks.length = 0
+    activeBonds.clear()
+    bondConflicts.clear()
+    bondConflictNotify.clear()
+    bondTracked.clear()
+    pendingBondDamage.clear()
+    backlashGuard.clear()
+    concActive.clear()
+    marks.clear()
+    markWindows.clear()
+    ringLastElem.clear()
+    anchors.clear()
+    bangleLastTick.clear()
+    bangleWasRevealed.clear()
+    rageActive.clear()
+    scaleBuffs.clear()
+    recentDeaths.clear()
+    bedRestState.clear()
     bondsDirty = true
   })
 

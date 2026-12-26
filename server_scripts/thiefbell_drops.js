@@ -62,7 +62,9 @@
     const victim = event.getEntity()
     // 攻击玩家或 Boss 不产生额外掉落
     if (victim instanceof $Player || isBoss(victim)) return
-    const attacker = event.getSource().getActual()
+    const source = event.getSource()
+    if (!source) return
+    const attacker = source.getActual()
     // 排除自杀、非生物来源、未潜行、没戴戒指、不是背刺的情况
     if (!(attacker instanceof $LivingEntity) || attacker.getUuid().equals(victim.getUuid()) ||
         !attacker.isShiftKeyDown() || !hasThiefBell(attacker) || !isBehind(attacker, victim)) return

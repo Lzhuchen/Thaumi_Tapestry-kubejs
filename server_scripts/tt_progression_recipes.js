@@ -1,16 +1,18 @@
 // 秘术织锦 — 主线六幕进度软锁配方魔改
 // 放置路径：kubejs/server_scripts/tt_progression_recipes.js
-// 依赖标签：tt_progression_tags.js（#tt:act2_weave_catalyst / #tt:act3_void_catalyst / #tt:act4_celestial_catalyst）
-// 原则：前期自动化与中阶日常玩法全放开，仅在跨幕质变节点与星界入口处进行配方耦合。
+// 依赖标签：tt_progression_tags.js（#tt:act2_weave_catalyst / #tt:act3_sky_catalyst / #tt:act4_abyss_catalyst）
+// 原则：前期自动化与中阶日常玩法全放开，仅在跨幕质变节点与星界入口处进行配方耦合（第三幕：上界 + 末影之景；第四幕：深暗虚空 + 星界）。
 
 // ===========================================================================
 // 1a & 1b. 铁砧工艺（AnvilCraft）浮霜 / 余烬金属（全部 16 个 time_warp 变体）
-// 说明：AnvilCraftKubeJS 的 time_warp schema 对空 heat_data[] 校验有 bug，
+// 说明：已放宽 Boss 催化剂限制，改为跨模组可量产基础金属串联（浮霜→魔力钢锭，余烬→神秘锭），
+// 避免自动化量产时被 Boss 掉落物卡住。
+// AnvilCraftKubeJS 的 time_warp schema 对空 heat_data[] 校验有 bug，
 // 直接用 event.custom 会报错；改用 ServerEvents.generateData('after_mods')
 // 以原生数据包 JSON 原地覆盖原版配方，绕过该 schema 校验且零报错。
 // ===========================================================================
 ServerEvents.generateData('after_mods', event => {
-  // 浮霜金属锭（4 变体）
+  // 浮霜金属锭（4 变体，串联植物魔法可量产基础金属：魔力钢锭 ×1）
   const frostIngotVariants = [
     { suffix: '0', extra: null, outCount: 1 },
     { suffix: '1', extra: { items: '#c:ingots/iron' }, outCount: 2 },
@@ -20,7 +22,7 @@ ServerEvents.generateData('after_mods', event => {
   frostIngotVariants.forEach(v => {
     const ingredients = [
       { count: 3, items: 'anvilcraft:royal_steel_ingot' },
-      { items: '#tt:act2_weave_catalyst' }
+      { items: 'botania:manasteel_ingot' }
     ]
     if (v.extra) ingredients.push(v.extra)
     event.json(`anvilcraft:recipe/time_warp/frost_metal_ingot_${v.suffix}`, {
@@ -32,7 +34,7 @@ ServerEvents.generateData('after_mods', event => {
     })
   })
 
-  // 浮霜金属块（4 变体，批量享 4 个催化剂折扣）
+  // 浮霜金属块（4 变体，批量享 4 个魔力钢锭折扣）
   const frostBlockVariants = [
     { suffix: '0', extra: null, outCount: 1 },
     { suffix: '1', extra: { items: '#c:storage_blocks/iron' }, outCount: 2 },
@@ -42,7 +44,7 @@ ServerEvents.generateData('after_mods', event => {
   frostBlockVariants.forEach(v => {
     const ingredients = [
       { count: 3, items: 'anvilcraft:royal_steel_block' },
-      { count: 4, items: '#tt:act2_weave_catalyst' }
+      { count: 4, items: 'botania:manasteel_ingot' }
     ]
     if (v.extra) ingredients.push(v.extra)
     event.json(`anvilcraft:recipe/time_warp/frost_metal_block_${v.suffix}`, {
@@ -54,7 +56,7 @@ ServerEvents.generateData('after_mods', event => {
     })
   })
 
-  // 余烬金属锭 & 块（8 变体）
+  // 余烬金属锭 & 块（8 变体，串联神秘时代可量产基础金属：神秘锭 锭×1 / 块×4）
   const emberCounts = [
     { suffix: '0', shardCount: 0, outCount: 3 },
     { suffix: '1', shardCount: 1, outCount: 4 },
@@ -64,7 +66,7 @@ ServerEvents.generateData('after_mods', event => {
   emberCounts.forEach(v => {
     const ingotIngredients = [
       { items: '#anvilcraft:netherite_block' },
-      { items: '#tt:act2_weave_catalyst' }
+      { items: 'thaumaturge:ingot_thaumium' }
     ]
     if (v.shardCount > 0) {
       ingotIngredients.push({ count: v.shardCount, items: 'anvilcraft:earth_core_shard' })
@@ -80,7 +82,7 @@ ServerEvents.generateData('after_mods', event => {
 
     const blockIngredients = [
       { count: 9, items: '#anvilcraft:netherite_block' },
-      { count: 4, items: '#tt:act2_weave_catalyst' }
+      { count: 4, items: 'thaumaturge:ingot_thaumium' }
     ]
     if (v.shardCount > 0) {
       blockIngredients.push({ count: v.shardCount, items: '#c:storage_blocks/earth_core_shard' })
@@ -101,15 +103,15 @@ ServerEvents.recipes(event => {
   // 1c & 1d. 铁砧工艺（AnvilCraft）中后期质变节点
   // =========================================================================
 
-  // 1c. 稳定中子锭（卡在第 3 幕后：深暗虚空 Boss 核心）
+  // 1c. 稳定中子锭（已放宽 Boss 催化剂限制，改为跨模组可量产基础金属串联：#botania:elementium_ingots，需已开启精灵门）
   event.remove({ id: 'anvilcraft:stable_neutronium_ingot' })
   event.shapeless('anvilcraft:stable_neutronium_ingot', [
     'anvilcraft:neutronium_ingot',
     'anvilcraft:levitation_powder',
-    '#tt:act3_void_catalyst'
+    '#botania:elementium_ingots'
   ]).id('tt:progression/stable_neutronium_ingot')
 
-  // 1d. 多相超限物（卡在第 4 幕后：Upfall/星界终局核心，直连超限铁砧与终局超限工具）
+  // 1d. 多相超限物（卡在第 4 幕后：深暗虚空/星界终局核心，直连超限铁砧与终局超限工具）
   event.remove({ id: 'anvilcraft:multiphase_transcendium' })
   event.shaped('anvilcraft:multiphase_transcendium', [
     'NCN',
@@ -118,7 +120,7 @@ ServerEvents.recipes(event => {
   ], {
     N: '#c:nuggets/transcendium',
     M: 'anvilcraft:multiphase_matter',
-    C: '#tt:act4_celestial_catalyst'
+    C: '#tt:act4_abyss_catalyst'
   }).id('tt:progression/multiphase_transcendium')
 
   // =========================================================================
@@ -149,7 +151,7 @@ ServerEvents.recipes(event => {
     D: 'botania:pixie_dust',
     E: '#botania:elementium_ingots',
     P: 'botania:mana_pylon',
-    C: '#tt:act3_void_catalyst'
+    C: '#tt:act3_sky_catalyst'
   }).id('tt:progression/gaia_pylon')
 
   // 2c. 盖亚魂锭（召唤盖亚守护者二阶 / 命运骰子）
@@ -161,7 +163,7 @@ ServerEvents.recipes(event => {
   ], {
     S: 'botania:life_essence',
     I: '#botania:terrasteel_ingots',
-    C: '#tt:act4_celestial_catalyst'
+    C: '#tt:act4_abyss_catalyst'
   }).id('tt:progression/gaia_ingot')
 
   // =========================================================================
@@ -171,7 +173,7 @@ ServerEvents.recipes(event => {
   // =========================================================================
 
   try {
-    // 3a. 邪术之眼（原版配方 ID: thaumaturge:infusion/eldritch_eye）
+    // 3a. 邪术之眼（原版配方 ID: thaumaturge:infusion/eldritch_eye；与 enderscape:nebulite 共同串联第 3 幕双线：上界 + 末影之景）
     event.remove({ id: 'thaumaturge:infusion/eldritch_eye' })
     event.custom({
       type: 'thaumaturge:infusion',
@@ -179,7 +181,7 @@ ServerEvents.recipes(event => {
       components: [
         'thaumaturge:void_seed',
         '#c:ingots/gold',
-        '#tt:act3_void_catalyst',
+        '#tt:act3_sky_catalyst',
         'enderscape:nebulite'
       ],
       aspects: [
@@ -203,7 +205,7 @@ ServerEvents.recipes(event => {
         'thaumaturgetinker:ender_shard',
         'minecraft:ender_eye',
         'thaumaturgetinker:nether_shard',
-        '#tt:act4_celestial_catalyst',
+        '#tt:act4_abyss_catalyst',
         'botania:life_essence'
       ],
       aspects: [
@@ -224,7 +226,7 @@ ServerEvents.recipes(event => {
 
   // =========================================================================
   // 4. 星界维度（Astral Dimension）
-  //    堵住原版“萤石粉+铁锭”即可偷渡进星界的漏洞；同时串联第 3 幕双线（深暗虚空核心 + 末影之景星云宝石）
+  //    堵住原版“萤石粉+铁锭”即可偷渡进星界的漏洞；同时串联第 3 幕双线（上界核心 + 末影之景星云宝石）
   // =========================================================================
 
   event.remove({ id: 'astral_dimension:dustandsteelrecipe' })
@@ -234,7 +236,7 @@ ServerEvents.recipes(event => {
     ' G '
   ], {
     G: 'minecraft:glowstone_dust',
-    V: '#tt:act3_void_catalyst',
+    V: '#tt:act3_sky_catalyst',
     F: 'minecraft:flint_and_steel',
     N: 'enderscape:nebulite'
   }).id('tt:progression/astral_dimension_igniter')

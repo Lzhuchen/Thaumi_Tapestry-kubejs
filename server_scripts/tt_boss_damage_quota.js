@@ -679,6 +679,12 @@
     var dmg = Math.min(rawDmg, singleHitCap)
     var actual
     if (bucket.quota <= 0) {
+      // 空桶 0.1 地板每 20 tick 仅放行一次，防止高频多段武器绕过 dpsCap
+      if (bucket.lastFloorTick !== undefined && nowTick >= bucket.lastFloorTick && nowTick - bucket.lastFloorTick < 20) {
+        event.setAmount(0)
+        return
+      }
+      bucket.lastFloorTick = nowTick
       actual = 0.1
     } else if (dmg > bucket.quota) {
       actual = bucket.quota

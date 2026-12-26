@@ -15,20 +15,21 @@
       'graveyard:purple_bone_staff'
     ])
 
-    // 第三幕 · 暗渊核心（严格对齐：全部为深暗虚空 Boss 级/终局核心产物）
-    // 注：末影之景（Enderscape）无独立 Boss，其星云宝石不再混入本标签，改为直接作为星界点火器等配方的固定辅料
-    event.add('tt:act3_void_catalyst', [
+    // 第三幕 · 苍穹核心（严格对齐：全部为地牢/Boss 终局核心战利品）
+    // Upfall 时空尖塔/倾斜圣物库核心
+    // 注：末影之景（Enderscape）无独立 Boss，其星云宝石不混入本标签，改为直接作为邪术之眼与星界点火器等配方的固定辅料
+    event.add('tt:act3_sky_catalyst', [
+      'upfall:rewinding_hourglass',
+      'upfall:fold_heart'
+    ])
+
+    // 第四幕 · 暗渊与星界核心（严格对齐：全部为深暗虚空 / 星界维度 Boss 级终局核心战利品）
+    // 深暗虚空核心 ↔ 星界维度四大 Boss/虚空吞噬者终局核心
+    event.add('tt:act4_abyss_catalyst', [
       'the_deep_void:soul_shard',
       'the_deep_void:sacred_cinnabar',
       'the_deep_void:misted_heart',
-      'the_deep_void:voidrium_alloy'
-    ])
-
-    // 第四幕 · 苍穹与星界（严格对齐：全部为地牢/Boss 终局核心战利品，剔除普通采集/挖矿矿物）
-    // Upfall 时空尖塔/倾斜圣物库核心 ↔ 星界维度四大 Boss/虚空吞噬者终局核心
-    event.add('tt:act4_celestial_catalyst', [
-      'upfall:rewinding_hourglass',
-      'upfall:fold_heart',
+      'the_deep_void:voidrium_alloy',
       'astral_dimension:void_crystal',
       'astral_dimension:postrum_orb',
       'astral_dimension:setback'
