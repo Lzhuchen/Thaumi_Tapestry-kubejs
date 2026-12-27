@@ -140,6 +140,7 @@
       manaCost: 150,
       velocity: 4.8,
       gravityMult: 0.15,
+      maxRange: 64.0,
       ctrlCd: 120,
       blindTicks: 50,
       slowTicks: 70,
@@ -185,6 +186,7 @@
   var FROST_EROSION = new Map()    // targetUuid -> expireServerTick
   var OVERLOAD_READY = new Map()   // playerUuid -> readyWorldTick
   var WING_ACTIVE = new Map()      // playerUuid -> { activatedAt, lastSustain }
+  var T2_CHARGE_ACTIVE = new Map() // playerUuid -> { level, lastVfxRenew }
   var RAINBOW_MARKS = new Map()    // playerUuid -> { target, level, until }
   var OVERLOAD_BARRAGES = []       // 十阵齐射状态数组
   var CURVE_RIBBONS = []           // 过载命中后的优雅曲线穿刺光带数组
@@ -730,14 +732,15 @@
     var handSlot = hand === $InteractionHand.OFF_HAND ? $EquipmentSlot.OFFHAND : $EquipmentSlot.MAINHAND
     var consumeAmmo = false
 
+    var isPlainArrow = !ammoStack.isEmpty() && itemIdOf(ammoStack) === 'minecraft:arrow'
     if (tier === 1) {
       if (!creative && ammoStack.isEmpty()) return false
-      consumeAmmo = !creative && !(ammoStack.is($Items.ARROW) && infLevel > 0)
+      consumeAmmo = !creative && !(isPlainArrow && infLevel > 0)
     } else if (tier === 2) {
       if (spendMana(stack, player, cfg.manaCost)) {
         manaArrow = true
       } else if (creative || !ammoStack.isEmpty()) {
-        consumeAmmo = !creative && !(ammoStack.is($Items.ARROW) && infLevel > 0)
+        consumeAmmo = !creative && !(isPlainArrow && infLevel > 0)
         sendActionBar(player, '魔力不足（需 ' + cfg.manaCost + ' Mana），已消耗普通箭矢', 0xFBBF24)
       } else {
         sendActionBar(player, '魔力不足且无箭矢', 0xF87171)
@@ -764,7 +767,7 @@
     // 基础伤置极小值，实际穿刺伤由 LivingIncomingDamageEvent 精准接管
     arrow.setBaseDamage(0.01)
     if (q >= 0.999) arrow.setCritArrow(true)
-    if (manaArrow || creative || (ammoStack.is($Items.ARROW) && infLevel > 0)) {
+    if (manaArrow || creative || (isPlainArrow && infLevel > 0)) {
       arrow.pickup = $AbstractArrowPickup.CREATIVE_ONLY
     }
     if (consumeAmmo && !ammoStack.isEmpty()) {
@@ -801,8 +804,53 @@
     playSound(level, eye, $Sounds.ARROW_SHOOT, 1.0, 1.0 / (level.getRandom().nextFloat() * 0.4 + 1.2) + q * 0.5)
     if (tier >= 2 && manaArrow) {
       playSound(level, eye, $Sounds.AMETHYST_BLOCK_CHIME, 0.55, 1.35 + tier * 0.1)
+      if (tier === 2 && q >= 0.85) {
+        var look = player.getLookAngle().normalize()
+        spawnT2ShotVfx(level, eye.add(look.scale(0.65)).add(0, -0.1, 0), look)
+      }
     }
     return true
+  }
+
+  function spawnT2ShotVfx(level, muzzle, look) {
+    try {
+      CuriosVfx.geometry(level, muzzle, {
+        duration: 10,
+        fadeIn: 1,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'ring',
+            rot: rotForNormal(look),
+            radius: 0.62,
+            spin: 't * 3.2',
+            samples: 36,
+            width: 0.042,
+            color: 0x8adfff,
+            coreColor: 0xffffff,
+            scaleExpr: 'lerp(0.35, 1.15, smoothstep(0, 0.35, p))',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eT2Muz) { }
+  }
+
+  function spawnT2HitVfx(level, target) {
+    try {
+      var pos = target.position().add(0, target.getBbHeight() * 0.5, 0)
+      CuriosVfx.shockwave(level, pos, {
+        follow: false,
+        radius: 1.45,
+        rings: 1,
+        width: 0.05,
+        duration: 10,
+        fadeIn: 1,
+        fadeOut: 7,
+        color: 0x8adfff,
+        coreColor: 0xffffff
+      })
+    } catch (eT2Hit) { }
   }
 
   function rotForNormal(dir) {
@@ -898,6 +946,73 @@
   function removeOverloadChargeVfx(level, uid) {
     if (level == null || !uid) return
     try { CuriosVfx.remove(level, overloadVfxId(uid)) } catch (eRm) { }
+  }
+
+  function t2ChargeVfxId(uid) {
+    return 'pw_bow_t2_' + uid
+  }
+
+  function spawnT2ChargeVfx(player, withPulse) {
+    var level = player.level
+    var uid = String(player.getUuid())
+    try {
+      if (withPulse) {
+        CuriosVfx.shockwave(level, player, {
+          yOffset: 1.0,
+          follow: false,
+          radius: 2.2,
+          rings: 1,
+          width: 0.06,
+          duration: 12,
+          fadeIn: 1,
+          fadeOut: 8,
+          color: 0x8adfff,
+          coreColor: 0xffffff
+        })
+      }
+      CuriosVfx.geometry(level, player, {
+        id: t2ChargeVfxId(uid),
+        yOffset: 1.15,
+        follow: true,
+        duration: 240,
+        fadeIn: 4,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'ring',
+            rot: [18, 0, -10],
+            radius: 1.02,
+            spin: 't * 1.6',
+            samples: 40,
+            width: 0.026,
+            color: 0x8adfff,
+            coreColor: 0xffffff,
+            alphaExpr: '0.52 + 0.16 * sin(t * 4.5)',
+            emissive: true
+          },
+          {
+            type: 'orbit_trail',
+            count: 2,
+            exposure: 0.6,
+            samples: 24,
+            angle: 't * 2.2 + i * tau / count',
+            radius: '0.96',
+            tiltX: 0.30,
+            tiltZ: -0.18,
+            width: 0.024,
+            color: 0xb8f0ff,
+            coreColor: 0xffffff,
+            alpha: 0.58,
+            emissive: true
+          }
+        ]
+      })
+    } catch (eT2ChVfx) { }
+  }
+
+  function removeT2ChargeVfx(level, uid) {
+    if (level == null || !uid) return
+    try { CuriosVfx.remove(level, t2ChargeVfxId(uid)) } catch (eT2Rm) { }
   }
 
   function spawnBowMuzzleVfx(level, muzzle, look, isOverload) {
@@ -1539,6 +1654,144 @@
     return true
   }
 
+  // ---- T2 满蓄力穿透射线（淡冰蓝克制视效，保留满数值与饰品加成） ----
+
+  function fireT2Ray(cfg, player, level, stack, hand, useTicks, effectiveFullDraw) {
+    var serverTick = getServerTick(level)
+    var handSlot = hand === $InteractionHand.OFF_HAND ? $EquipmentSlot.OFFHAND : $EquipmentSlot.MAINHAND
+    var allowElemental = false
+
+    if (spendMana(stack, player, cfg.manaCost)) {
+      allowElemental = true
+    } else {
+      allowElemental = false
+      sendActionBar(player, '魔力不足（需 ' + cfg.manaCost + ' Mana），仅触发穿刺段', 0xFBBF24)
+      if (!player.hasInfiniteMaterials()) {
+        try { stack.hurtAndBreak(1, player, handSlot) } catch (eHurt) { }
+      }
+    }
+
+    var eye = player.getEyePosition()
+    var look = player.getLookAngle().normalize()
+    var maxEnd = eye.add(look.scale(cfg.maxRange))
+    var blockClip = level.clip(new $ClipContext(eye, maxEnd, $ClipBlock.COLLIDER, $ClipFluid.NONE, player))
+    var blockEnd = (blockClip != null && blockClip.getType() !== $HitType.MISS) ? blockClip.getLocation() : maxEnd
+
+    var searchBox = new $AABB(eye, blockEnd).inflate(0.75)
+    var nearby = level.getEntitiesOfClass($LivingEntity, searchBox)
+    var crystals = level.getEntitiesOfClass($EndCrystal, searchBox)
+    var hits = []
+    var i
+    var cand
+    var hitOpt
+    var hitPos
+    var d2
+    for (i = 0; i < nearby.size(); i++) {
+      cand = nearby.get(i)
+      if (!canHitEntity(player, level, cand)) continue
+      hitOpt = cand.getBoundingBox().inflate(0.35).clip(eye, blockEnd)
+      if (!hitOpt.isPresent()) continue
+      hitPos = hitOpt.get()
+      d2 = hitPos[POINT_DIST_SQR](eye)
+      hits.push({ entity: cand, hitPos: hitPos, d2: d2, isCrystal: false })
+    }
+    for (i = 0; i < crystals.size(); i++) {
+      cand = crystals.get(i)
+      if (cand == null || !cand.isAlive() || cand.isRemoved() || cand.level !== level) continue
+      hitOpt = cand.getBoundingBox().inflate(0.35).clip(eye, blockEnd)
+      if (!hitOpt.isPresent()) continue
+      hitPos = hitOpt.get()
+      d2 = hitPos[POINT_DIST_SQR](eye)
+      hits.push({ entity: cand, hitPos: hitPos, d2: d2, isCrystal: true })
+    }
+    hits.sort(function (a, b) { return a.d2 - b.d2 })
+
+    var muzzle = eye.add(look.scale(0.65)).add(0, -0.1, 0)
+    if (!allowElemental) {
+      try {
+        CuriosUtils.spawnBeam(level, muzzle, blockEnd, 0xC8D3E0, 0.10, 10, {
+          coreColor: 0xFFFFFF,
+          fadeInTicks: 1,
+          fadeOutTicks: 6
+        })
+      } catch (eT2B0) { }
+    } else {
+      try {
+        spawnT2ShotVfx(level, muzzle, look)
+        CuriosUtils.spawnBeam(level, muzzle, blockEnd, 0xEBFBFF, 0.10, 12, {
+          coreColor: 0xFFFFFF,
+          fadeInTicks: 1,
+          fadeOutTicks: 7
+        })
+        CuriosUtils.spawnBeam(level, muzzle, blockEnd, 0x7FDFFF, 0.26, 16, {
+          coreColor: 0xD8F6FF,
+          fadeInTicks: 1,
+          fadeOutTicks: 10
+        })
+      } catch (eT2B1) { }
+    }
+
+    playSound(level, eye, $Sounds.ARROW_SHOOT, 0.85, 0.95)
+    if (allowElemental) {
+      playSound(level, eye, $Sounds.AMETHYST_BLOCK_CHIME, 0.6, 1.45)
+    }
+
+    var powerLevel = getEnchLevel(level, $Enchantments.POWER, stack)
+    var punchLevel = getEnchLevel(level, $Enchantments.PUNCH, stack)
+    var flameLevel = getEnchLevel(level, $Enchantments.FLAME, stack)
+    var arrowPowerMult = 1.0 + 0.15 * powerLevel
+    var rawPierce = cfg.pierce * arrowPowerMult
+    var baseCold = allowElemental ? cfg.cold : 0
+    var baseRadiant = allowElemental ? cfg.radiant : 0
+
+    var k
+    var target
+    var isCrystal
+    var ctx
+    var pierceSrc
+    var spawnedHitVfx = false
+    for (k = 0; k < hits.length; k++) {
+      target = hits[k].entity
+      isCrystal = hits[k].isCrystal === true
+      pierceSrc = level.damageSources().source($DamageTypes.ARROW, player)
+      if (isCrystal) {
+        try { target.hurtServer(level, pierceSrc, rawPierce) } catch (eT2Cry) { }
+        continue
+      }
+      ctx = {
+        tier: 2,
+        shooter: player,
+        level: level,
+        allowElemental: allowElemental,
+        pierceBase: rawPierce,
+        coldBase: baseCold,
+        radiantBase: baseRadiant,
+        flameLevel: flameLevel,
+        punchLevel: punchLevel,
+        lookDir: look,
+        chargeScale: 1.0,
+        isT3Ray: false,
+        incomingExtMult: 1.0,
+        preArmorAmount: 0,
+        preExtMult: 1.0,
+        halfExtMult: 1.0
+      }
+      ACTIVE_PIERCE_CTX = ctx
+      try {
+        hurtNoFrames(level, target, pierceSrc, rawPierce)
+      } finally {
+        ACTIVE_PIERCE_CTX = null
+      }
+      finishThreeStageAfterPierce(ctx, target, serverTick)
+      if (allowElemental && !spawnedHitVfx) {
+        spawnedHitVfx = true
+        spawnT2HitVfx(level, target)
+      }
+    }
+    removeT2ChargeVfx(level, String(player.getUuid()))
+    return true
+  }
+
   // ---- 过载背部双源末地烛光翼 ----
 
   function emitWingParticles(level, player, countPerSide, minSpeed, maxSpeed) {
@@ -1590,21 +1843,45 @@
   function updateOverloadWings(server, serverTick) {
     var players = server.getPlayerList().getPlayers()
     var activeIds = new Set()
+    var activeT2Ids = new Set()
     var i
     var pl
     var uid
     var useStack
+    var useTier
     var effectiveFull
     var useTicks
     var overloadAt
     var ws
+    var t2s
     for (i = 0; i < players.size(); i++) {
       pl = players.get(i)
       if (!(pl instanceof $ServerPlayer) || !pl.isAlive() || pl.hasDisconnected()) continue
       uid = String(pl.getUuid())
       if (!pl.isUsingItem()) continue
       useStack = pl.getUseItem()
-      if (bowTierOf(useStack) !== 3) continue
+      useTier = bowTierOf(useStack)
+      if (useTier === 2) {
+        effectiveFull = getEffectiveFullDraw(2, pl.level, useStack)
+        useTicks = DEFAULT_USE_DURATION - pl.getUseItemRemainingTicks()
+        if (useTicks >= effectiveFull) {
+          activeT2Ids.add(uid)
+          t2s = T2_CHARGE_ACTIVE.get(uid)
+          if (!t2s) {
+            T2_CHARGE_ACTIVE.set(uid, { level: pl.level, lastVfxRenew: serverTick })
+            spawnT2ChargeVfx(pl, true)
+            playSound(pl.level, pl.getEyePosition(), $Sounds.AMETHYST_BLOCK_CHIME, 0.55, 1.4)
+          } else {
+            t2s.level = pl.level
+            if (serverTick - t2s.lastVfxRenew >= 200) {
+              t2s.lastVfxRenew = serverTick
+              spawnT2ChargeVfx(pl, false)
+            }
+          }
+        }
+        continue
+      }
+      if (useTier !== 3) continue
       effectiveFull = getEffectiveFullDraw(3, pl.level, useStack)
       useTicks = DEFAULT_USE_DURATION - pl.getUseItemRemainingTicks()
       overloadAt = effectiveFull + TIER_CFG[3].overloadExtraTicks
@@ -1640,6 +1917,12 @@
       if (!activeIds.has(k)) {
         removeOverloadChargeVfx(st.level, k)
         WING_ACTIVE.delete(k)
+      }
+    })
+    T2_CHARGE_ACTIVE.forEach(function (st, k) {
+      if (!activeT2Ids.has(k)) {
+        removeT2ChargeVfx(st.level, k)
+        T2_CHARGE_ACTIVE.delete(k)
       }
     })
   }
@@ -2259,6 +2542,9 @@
     if (tier === 3 && useTicks >= effectiveFullDraw) {
       return fireT3Ray(cfg, entity, level, stack, hand, useTicks, effectiveFullDraw)
     }
+    if (tier === 2 && useTicks >= effectiveFullDraw) {
+      return fireT2Ray(cfg, entity, level, stack, hand, useTicks, effectiveFullDraw)
+    }
     return fireFrostArrow(tier, cfg, entity, level, stack, hand, useTicks, effectiveFullDraw)
   }
 
@@ -2364,6 +2650,7 @@
       flameLevel: arrowCtx.flameLevel,
       punchLevel: arrowCtx.punchLevel,
       lookDir: arrowCtx.lookDir,
+      chargeScale: arrowCtx.chargeScale,
       isT3Ray: false,
       incomingExtMult: 1.0,
       preArmorAmount: 0,
@@ -2467,6 +2754,9 @@
     PENDING_PIERCE.delete(id)
     TRACKED_ARROWS.delete(pCtx.arrowKey)
     finishThreeStageAfterPierce(pCtx, target, getServerTick(target.level))
+    if (pCtx.tier === 2 && pCtx.chargeScale >= 0.8) {
+      spawnT2HitVfx(target.level, target)
+    }
   })
 
   // ---- 事件监听：弹道重力维持、背部光翼、十阵齐射、定期清理 ----
@@ -2598,6 +2888,7 @@
       CONTROL_CD.clear()
       FROST_EROSION.clear()
       WING_ACTIVE.clear()
+      T2_CHARGE_ACTIVE.clear()
       RAINBOW_MARKS.clear()
       OVERLOAD_READY.clear()
     } else {
@@ -2609,6 +2900,12 @@
       })
       PENDING_PIERCE.forEach(function (entry, k) {
         if (entry.level === level) PENDING_PIERCE.delete(k)
+      })
+      T2_CHARGE_ACTIVE.forEach(function (entry, k) {
+        if (entry.level === level) {
+          removeT2ChargeVfx(entry.level, k)
+          T2_CHARGE_ACTIVE.delete(k)
+        }
       })
     }
   }
@@ -2628,6 +2925,9 @@
     var ws = WING_ACTIVE.get(uid)
     if (ws) removeOverloadChargeVfx(ws.level, uid)
     WING_ACTIVE.delete(uid)
+    var t2s = T2_CHARGE_ACTIVE.get(uid)
+    if (t2s) removeT2ChargeVfx(t2s.level, uid)
+    T2_CHARGE_ACTIVE.delete(uid)
     RAINBOW_MARKS.delete(uid)
     OVERLOAD_READY.delete(uid)
   })

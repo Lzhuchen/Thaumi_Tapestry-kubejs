@@ -8,8 +8,21 @@
   const $Identifier = Java.loadClass('net.minecraft.resources.Identifier')
   const $Registries = Java.loadClass('net.minecraft.core.registries.Registries')
   const $TagKey = Java.loadClass('net.minecraft.tags.TagKey')
+  const $BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
   const BOSS_TAG = $TagKey.create($Registries.ENTITY_TYPE, $Identifier.parse('c:bosses'))
   const ringId = 'thiefbell:thief_bell_ring'
+  var DROP_DOUBLE_BLACKLIST = {
+    'the_deep_void:mimic': true // 深暗虚空拟态会复制玩家装备，禁止背刺翻倍掉落防刷物品
+  }
+
+  function isDropDoubleBlocked(entity) {
+    try {
+      var et = typeof entity.getEntityType === 'function' ? entity.getEntityType() : entity.getType()
+      var key = et != null ? $BuiltInRegistries.ENTITY_TYPE.getKey(et) : null
+      return key != null && DROP_DOUBLE_BLACKLIST[key.toString()] === true
+    } catch (error) { }
+    return false
+  }
 
   // Boss 判定：与盗铃者之戒主脚本保持一致（maxHealth > 101 或 #c:bosses 实体类型标签）
   function isBoss(entity) {
@@ -60,8 +73,8 @@
   // 死亡掉落生成时触发：潜行 + 戴着戒指 + 从背后击杀 → 复制全部原始掉落
   EntityEvents.drops(event => {
     const victim = event.getEntity()
-    // 攻击玩家或 Boss 不产生额外掉落
-    if (victim instanceof $Player || isBoss(victim)) return
+    // 攻击玩家、Boss 或拟态（会复制玩家装备）不产生额外掉落
+    if (victim instanceof $Player || isBoss(victim) || isDropDoubleBlocked(victim)) return
     const source = event.getSource()
     if (!source) return
     const attacker = source.getActual()

@@ -3,18 +3,25 @@
 // 写法与 tt_thaumaturgetinker_buff.js 一致（原生同步面板数值，无需额外 Tooltip 脚本）。
 (function () {
   var WEAPON_DAMAGE_MULT = {
-    'anvilcraft:royal_steel_sword': 0.85,
-    'anvilcraft:royal_steel_axe': 0.85,
-    'anvilcraft:frost_metal_sword': 0.80,
-    'anvilcraft:frost_metal_axe': 0.80,
-    'anvilcraft:frost_metal_heavy_halberd': 0.80,
-    'anvilcraft:frost_metal_resonator': 0.80,
-    'anvilcraft:ember_metal_sword': 0.80,
-    'anvilcraft:ember_metal_axe': 0.80,
-    'anvilcraft:ember_metal_heavy_halberd': 0.80,
-    'anvilcraft:ember_metal_resonator': 0.80,
-    'anvilcraft:transcendence_heavy_halberd': 0.75,
-    'anvilcraft:transcendence_resonator': 0.75
+    'anvilcraft:amethyst_sword': 0.67,
+    'anvilcraft:amethyst_axe': 0.67,
+    'anvilcraft:anvil_hammer': 0.67,
+    'anvilcraft:royal_anvil_hammer': 0.67,
+    'anvilcraft:frost_anvil_hammer': 0.67,
+    'anvilcraft:ember_anvil_hammer': 0.67,
+    'anvilcraft:transcendence_anvil_hammer': 0.67,
+    'anvilcraft:royal_steel_sword': 0.5695,
+    'anvilcraft:royal_steel_axe': 0.5695,
+    'anvilcraft:frost_metal_sword': 0.536,
+    'anvilcraft:frost_metal_axe': 0.536,
+    'anvilcraft:frost_metal_heavy_halberd': 0.536,
+    'anvilcraft:frost_metal_resonator': 0.536,
+    'anvilcraft:ember_metal_sword': 0.536,
+    'anvilcraft:ember_metal_axe': 0.536,
+    'anvilcraft:ember_metal_heavy_halberd': 0.536,
+    'anvilcraft:ember_metal_resonator': 0.536,
+    'anvilcraft:transcendence_heavy_halberd': 0.5025,
+    'anvilcraft:transcendence_resonator': 0.5025
   }
 
   var WEATHERPROOF_PIECES = {
@@ -115,7 +122,7 @@
         nextAmt = amt * dmgMult
       } else if (isWeatherproof && WEATHERPROOF_ARMOR_DELTA[attrId] !== undefined) {
         delta = WEATHERPROOF_ARMOR_DELTA[attrId]
-        nextAmt = Math.max(0, amt + delta)
+        nextAmt = Math.max(0, amt + delta) * 0.5
       } else {
         continue
       }

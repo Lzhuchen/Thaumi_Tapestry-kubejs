@@ -215,6 +215,22 @@ const prismwing = (() => {
     const stage = tier(target)
     if (stage < 2 || target.getRandom().nextFloat() >= projectileShield[stage]) return
     event.setCanceled(true)
+    var projPos = projectile.position()
+    if (stage === 2) {
+      try {
+        CuriosVfx.shockwave(target.level, projPos, {
+          follow: false,
+          radius: 1.35,
+          rings: 1,
+          width: 0.055,
+          duration: 10,
+          fadeIn: 1,
+          fadeOut: 7,
+          color: 0x9ceaff,
+          coreColor: 0xffffff
+        })
+      } catch (eShieldVfx) { }
+    }
     projectile.discard()
     target.level.sendParticles(Particles.SNOWFLAKE, projectile.getX(), projectile.getY(), projectile.getZ(), 10, 0.15, 0.15, 0.15, 0.05)
   })
@@ -580,6 +596,93 @@ StartupEvents.registry('item', event => {
       detail(colors.attack, '弹射物', '伤害 +' + percent(prismwing.projectileMultiplier[2] - 1) + '，命中时施加 3 秒缓慢 II。'),
       detail(colors.flight, '滑翔', '下落时按住跳跃键缓降。')
     ]))
+    .curioVfx(vfx => {
+      // 二阶异形霜翼光环（机娘风）：向后微歪戴在头顶后上方，淡冰蓝无虹彩，安静缓慢旋转
+      vfx.geometry({
+        bone: 'head',
+        layers: [
+          // 1. 主缺口外环（留出不对称断口）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.40,
+            arcStart: 0.0,
+            arcEnd: 4.15,
+            spin: 't * 0.25',
+            samples: 28,
+            width: 0.022,
+            color: 0x8adfff,
+            coreColor: 0xf2fdff,
+            alpha: 0.72,
+            emissive: true
+          },
+          // 2. 错位外扩短弧（机械副翼断环，嵌入主缺口）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.46,
+            arcStart: 4.55,
+            arcEnd: 5.82,
+            spin: 't * 0.25',
+            samples: 14,
+            width: 0.024,
+            color: 0xbef2ff,
+            coreColor: 0xffffff,
+            alpha: 0.66,
+            emissive: true
+          },
+          // 3. 反向纤细刻度弧（平衡不对称轮廓）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.44,
+            arcStart: 1.90,
+            arcEnd: 2.55,
+            spin: 't * 0.25',
+            samples: 10,
+            width: 0.013,
+            color: 0x6fd0ff,
+            coreColor: 0xe8fbff,
+            alpha: 0.56,
+            emissive: true
+          },
+          // 4. 异形三瓣切角内框（极坐标缓慢反转）
+          {
+            type: 'curve',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            closed: true,
+            rExpr: '0.26 + 0.055 * cos(3 * theta) + 0.028 * cos(6 * theta)',
+            spin: '-t * 0.17',
+            samples: 36,
+            width: 0.014,
+            color: 0x80e6ff,
+            coreColor: 0xffffff,
+            alpha: 0.48,
+            emissive: true
+          },
+          // 5. 极细内收断环（收拢内外几何层）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.34,
+            arcStart: 0.35,
+            arcEnd: 5.90,
+            spin: '-t * 0.17',
+            samples: 32,
+            width: 0.010,
+            color: 0x9ceaff,
+            coreColor: 0xe8fbff,
+            alpha: 0.32,
+            emissive: true
+          }
+        ]
+      })
+    })
     .script(prismwing.tiers[1])
 
   event.create(prismwing.tiers[2], 'kubecurios:curio')

@@ -1,11 +1,42 @@
-// 三阶主线毕业武器《霜虹巨弓》— 高难度纯魔法合成配方（全部 ID 已从对应 mod jar 与 prismwing_recipes.js 核验）
-// 注：奥术工作台 PRIMAL_ASPECTS_CODEC 仅接受六大基础要素水晶，因此 I 阶以水/风/火/秩序基础水晶代替复合要素。
+// 三阶主线毕业武器《霜虹巨弓》— 合成配方与全三阶附魔继承
+// I 阶使用原版工作台（配合 ServerEvents.modifyRecipeResult 继承 minecraft:bow 附魔）；
+// II / III 阶使用 Thaumaturge 注魔祭坛（配合 InfusionCraftedEvent 继承上一阶弓的附魔）。
 (function () {
+  var $BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
+  var $EnchantmentHelper = Java.loadClass('net.minecraft.world.item.enchantment.EnchantmentHelper')
+  var $ItemStack = Java.loadClass('net.minecraft.world.item.ItemStack')
+  var $InfusionCraftedEvent = Java.loadClass('com.leclowndu93150.thaumaturge.api.infusion.InfusionCraftedEvent')
+
+  var MODIFY_KEY_T1 = 'prismwing:frost_bow_t1_inherit'
+
+  function itemIdOf(stack) {
+    if (stack == null || stack.isEmpty()) return ''
+    try {
+      var key = $BuiltInRegistries.ITEM.getKey(stack.getItem())
+      return key == null ? '' : String(key)
+    } catch (e) {
+      return ''
+    }
+  }
+
+  function copyEnchantments(srcStack, dstStack) {
+    if (srcStack == null || srcStack.isEmpty() || dstStack == null || dstStack.isEmpty()) return false
+    try {
+      var ench = $EnchantmentHelper.getEnchantmentsForCrafting(srcStack)
+      if (ench == null || ench.isEmpty()) return false
+      $EnchantmentHelper.setEnchantments(dstStack, ench)
+      return true
+    } catch (e) {
+      console.error('[PrismWing][FrostBow] 继承附魔失败: ' + e)
+      return false
+    }
+  }
+
   ServerEvents.recipes(function (event) {
     var thaum = event.recipes.thaumaturge
 
-    // I 阶：霜虹雏弓（高阶奥术工作台，100 vis，对齐 Prism 一/二阶门槛并提前引入龙石与虚空锭）
-    thaum.arcane_workbench_shaped('prismwing:frost_rainbow_bow_t1', [
+    // I 阶：霜虹雏弓（原版 3×3 合成台，材料不变，支持继承原版弓附魔）
+    event.shaped('prismwing:frost_rainbow_bow_t1', [
       'FLF',
       'DBD',
       'TVT'
@@ -16,12 +47,7 @@
       D: 'botania:dragonstone',
       T: 'thaumaturge:ingot_thaumium',
       V: 'thaumaturge:ingot_void'
-    }, 100, {
-      'thaumaturge:aqua': 5,
-      'thaumaturge:aer': 5,
-      'thaumaturge:ignis': 3,
-      'thaumaturge:ordo': 5
-    }).id('prismwing:frost_rainbow_bow_t1')
+    }).modifyResult(MODIFY_KEY_T1).id('prismwing:frost_rainbow_bow_t1')
 
     // II 阶：霜虹长弓（高阶注魔祭坛，16 件对称台座，不稳定度 8）
     thaum.infusion('prismwing:frost_rainbow_bow_t2', 'prismwing:frost_rainbow_bow_t1', [
@@ -64,5 +90,54 @@
       'thaumaturge:ordo': 96,
       'thaumaturge:auram': 64
     }).instability(11).id('prismwing:frost_rainbow_bow_t3')
+  })
+
+  // I 阶合成台：从合成格的 minecraft:bow 复制附魔到 frost_rainbow_bow_t1
+  // KubeJS 8 的 MODIFY_RECIPE_RESULT 必须通过 event.exit(...) 返回非空 ItemStack，
+  // 否则 PASS.value() 为 null，会令 Thaumaturge CraftingAspectContributor.beginBuild NPE 崩服。
+  ServerEvents.modifyRecipeResult(MODIFY_KEY_T1, function (event) {
+    var grid = event.grid
+    if (grid == null || event.item == null || event.item.isEmpty()) {
+      event.exit(event.item == null ? $ItemStack.EMPTY : event.item)
+      return
+    }
+    var size = grid.size()
+    var i
+    var slotStack
+    var srcBow = null
+    for (i = 0; i < size; i++) {
+      slotStack = grid.getItem(i)
+      if (itemIdOf(slotStack) === 'minecraft:bow') {
+        srcBow = slotStack
+        break
+      }
+    }
+    if (srcBow == null) {
+      event.exit(event.item)
+      return
+    }
+    var out = event.item.copy()
+    if (copyEnchantments(srcBow, out)) {
+      event.item = out
+      event.exit(out)
+      return
+    }
+    event.exit(event.item)
+  })
+
+  // II / III 阶注魔祭坛：通过 Thaumaturge 官方事件从中心催化剂复制附魔到新弓
+  NativeEvents.onEvent($InfusionCraftedEvent, function (event) {
+    var cat = event.getCatalyst()
+    var res = event.getResult()
+    var catId = itemIdOf(cat)
+    var resId = itemIdOf(res)
+    var matched =
+      (catId === 'prismwing:frost_rainbow_bow_t1' && resId === 'prismwing:frost_rainbow_bow_t2') ||
+      (catId === 'prismwing:frost_rainbow_bow_t2' && resId === 'prismwing:frost_rainbow_bow_t3')
+    if (!matched) return
+    var out = res.copy()
+    if (copyEnchantments(cat, out)) {
+      event.setResult(out)
+    }
   })
 })()

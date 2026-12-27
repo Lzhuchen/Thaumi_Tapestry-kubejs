@@ -1,6 +1,6 @@
 // naic_dead_tome_recipes.js — 死灵知识手册的注魔配方（naic 命名空间投稿）
 // 包一层 IIFE，避免和仓库里其他投稿的顶层变量撞名。
-// 中央：借阅抄本；台座：菌株 ×6；源质 能量 / 移动 / 生命 各 222；不稳定度 0（不写即为 0）。
+// 中央：借阅抄本；台座：菌株 ×4 + 虚能矿石 + 腐化 + 血瓶 + 回响碎片；源质 能量 / 移动 / 生命 各 222；不稳定度 25。
 // 两条前置材料的合成在 data/naic/recipe/（transcript.json / strain.json）。
 (function () {
   ServerEvents.recipes(event => {
@@ -8,8 +8,11 @@
       'naic:dead_tome',
       'naic:transcript',
       [
-        'naic:strain', 'naic:strain', 'naic:strain',
-        'naic:strain', 'naic:strain', 'naic:strain'
+        'naic:strain', 'naic:strain', 'naic:strain', 'naic:strain',
+        'the_deep_void:voidrium_ore',
+        'graveyard:corruption',
+        'graveyard:vial_of_blood',
+        'minecraft:echo_shard'
       ],
       {
         'thaumaturge:potentia': 222,
@@ -17,6 +20,7 @@
         'thaumaturge:victus': 222
       }
     )
+      .instability(25)
       .id('naic:dead_tome_infusion')
       .research('naic:dead_tome')
   })

@@ -12,12 +12,12 @@
 // 以原生数据包 JSON 原地覆盖原版配方，绕过该 schema 校验且零报错。
 // ===========================================================================
 ServerEvents.generateData('after_mods', event => {
-  // 浮霜金属锭（4 变体，串联植物魔法可量产基础金属：魔力钢锭 ×1）
+  // 浮霜金属锭（4 变体，产出已翻倍；串联植物魔法可量产基础金属：魔力钢锭 ×1）
   const frostIngotVariants = [
-    { suffix: '0', extra: null, outCount: 1 },
-    { suffix: '1', extra: { items: '#c:ingots/iron' }, outCount: 2 },
-    { suffix: '2', extra: { items: '#c:ingots/silver' }, outCount: 4 },
-    { suffix: '3', extra: { items: '#c:ingots/titanium' }, outCount: 8 }
+    { suffix: '0', extra: null, outCount: 2 },
+    { suffix: '1', extra: { items: '#c:ingots/iron' }, outCount: 4 },
+    { suffix: '2', extra: { items: '#c:ingots/silver' }, outCount: 8 },
+    { suffix: '3', extra: { items: '#c:ingots/titanium' }, outCount: 16 }
   ]
   frostIngotVariants.forEach(v => {
     const ingredients = [
@@ -34,12 +34,12 @@ ServerEvents.generateData('after_mods', event => {
     })
   })
 
-  // 浮霜金属块（4 变体，批量享 4 个魔力钢锭折扣）
+  // 浮霜金属块（4 变体，产出已翻倍；批量享 4 个魔力钢锭折扣）
   const frostBlockVariants = [
-    { suffix: '0', extra: null, outCount: 1 },
-    { suffix: '1', extra: { items: '#c:storage_blocks/iron' }, outCount: 2 },
-    { suffix: '2', extra: { items: '#c:storage_blocks/silver' }, outCount: 4 },
-    { suffix: '3', extra: { items: '#c:storage_blocks/titanium' }, outCount: 8 }
+    { suffix: '0', extra: null, outCount: 2 },
+    { suffix: '1', extra: { items: '#c:storage_blocks/iron' }, outCount: 4 },
+    { suffix: '2', extra: { items: '#c:storage_blocks/silver' }, outCount: 8 },
+    { suffix: '3', extra: { items: '#c:storage_blocks/titanium' }, outCount: 16 }
   ]
   frostBlockVariants.forEach(v => {
     const ingredients = [
@@ -56,12 +56,12 @@ ServerEvents.generateData('after_mods', event => {
     })
   })
 
-  // 余烬金属锭 & 块（8 变体，串联神秘时代可量产基础金属：神秘锭 锭×1 / 块×4）
+  // 余烬金属锭 & 块（8 变体，产出已翻倍；串联神秘时代可量产基础金属：神秘锭 锭×1 / 块×4）
   const emberCounts = [
-    { suffix: '0', shardCount: 0, outCount: 3 },
-    { suffix: '1', shardCount: 1, outCount: 4 },
-    { suffix: '2', shardCount: 2, outCount: 5 },
-    { suffix: '3', shardCount: 3, outCount: 6 }
+    { suffix: '0', shardCount: 0, outCount: 6 },
+    { suffix: '1', shardCount: 1, outCount: 8 },
+    { suffix: '2', shardCount: 2, outCount: 10 },
+    { suffix: '3', shardCount: 3, outCount: 12 }
   ]
   emberCounts.forEach(v => {
     const ingotIngredients = [
@@ -103,7 +103,7 @@ ServerEvents.recipes(event => {
   // 1c & 1d. 铁砧工艺（AnvilCraft）中后期质变节点
   // =========================================================================
 
-  // 1c. 稳定中子锭（已放宽 Boss 催化剂限制，改为跨模组可量产基础金属串联：#botania:elementium_ingots，需已开启精灵门）
+  // 1c. 稳定中子锭（堆叠上限为 1，产出保持 1；串联 #botania:elementium_ingots）
   event.remove({ id: 'anvilcraft:stable_neutronium_ingot' })
   event.shapeless('anvilcraft:stable_neutronium_ingot', [
     'anvilcraft:neutronium_ingot',
@@ -111,9 +111,9 @@ ServerEvents.recipes(event => {
     '#botania:elementium_ingots'
   ]).id('tt:progression/stable_neutronium_ingot')
 
-  // 1d. 多相超限物（卡在第 4 幕后：深暗虚空/星界终局核心，直连超限铁砧与终局超限工具）
+  // 1d. 多相超限物（产出翻倍至 2；卡在第 4 幕后：深暗虚空/星界终局核心，直连超限铁砧与终局超限工具）
   event.remove({ id: 'anvilcraft:multiphase_transcendium' })
-  event.shaped('anvilcraft:multiphase_transcendium', [
+  event.shaped(Item.of('anvilcraft:multiphase_transcendium', 2), [
     'NCN',
     'NMN',
     'NNN'

@@ -482,13 +482,14 @@ CurioScripts.define('naic:yunjuxian_wanman', {
     if (!(hpWant > 1)) hpWant = 1
     hpWant = Math.min(hpWant, p.getMaxHealth())
 
-    // 1.3.7：副作用进成功回调
+    // 1.3.7：副作用进成功回调（使用局部变量 s，避免多人同 tick 覆写 W.d_s）
     return CurioEffects.preventDeath(hpWant, after => {
       var target = after.entity()
       if (!target) return
-      W.d_s.cd = SAVE_COOLDOWN_TICKS
-      W.d_s.fixed = 'naic'
-      W.d_s.dark = DARK_TICKS_TO_SWITCH
+      var s = st(target)
+      s.cd = SAVE_COOLDOWN_TICKS
+      s.fixed = 'naic'
+      s.dark = DARK_TICKS_TO_SWITCH
       say(target, '真是不小心啊，笨蛋', 0xAA0000)
       target.invulnerableTime = 20
     })

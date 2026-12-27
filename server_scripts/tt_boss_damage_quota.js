@@ -16,6 +16,8 @@
   var $Identifier = Java.loadClass('net.minecraft.resources.Identifier')
   var $TagKey = Java.loadClass('net.minecraft.tags.TagKey')
   var $Player = Java.loadClass('net.minecraft.world.entity.player.Player')
+  var $LivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
+  var $Component = Java.loadClass('net.minecraft.network.chat.Component')
   var $TamableAnimal = Java.loadClass('net.minecraft.world.entity.TamableAnimal')
   var $OwnableEntity = Java.loadClass('net.minecraft.world.entity.OwnableEntity')
 
@@ -29,6 +31,9 @@
   var VETERAN_CHECK_RADIUS_SQ = 64 * 64
   var VETERAN_CHECK_INTERVAL_TICKS = 20
   var VETERAN_QUOTA_MULT = 2.0
+  var PLAYER_DEATH_BOSS_HEAL_RADIUS = 64
+  var PLAYER_DEATH_BOSS_HEAL_RADIUS_SQ = PLAYER_DEATH_BOSS_HEAL_RADIUS * PLAYER_DEATH_BOSS_HEAL_RADIUS
+  var PLAYER_DEATH_BOSS_HEAL_RATIO = 0.25
 
   var BOSS_TAG_C_ID = $Identifier.parse('c:bosses')
   var BOSS_TAG_MC_ID = $Identifier.parse('minecraft:bosses')
@@ -786,6 +791,64 @@
     var entity = event.getEntity()
     creditKilledParticipants(entity)
     clearBossState(entity)
+  })
+
+  // 玩家真正死亡后（LOWEST，跳过已被免死/图腾取消的死亡），给 64 格内 Boss 回复 25% 最大生命值
+  NativeEvents.onEvent($EventPriority.LOWEST, $LivingDeathEvent, function (event) {
+    if (event.isCanceled && event.isCanceled()) return
+    var player = event.getEntity()
+    if (!(player instanceof $Player) || player.isSpectator()) return
+    var lvl = levelOf(player)
+    if (lvl == null || isClientLevel(lvl)) return
+
+    var candidates = null
+    try {
+      candidates = lvl.getEntitiesOfClass($LivingEntity, player.getBoundingBox().inflate(PLAYER_DEATH_BOSS_HEAL_RADIUS))
+    } catch (eList) {
+      warnOnce('deathHealScan', '扫描附近 Boss 失败: ' + eList)
+      return
+    }
+    if (candidates == null) return
+
+    var px = Number(player.getX())
+    var py = Number(player.getY())
+    var pz = Number(player.getZ())
+    var healedCount = 0
+    var i
+    var cand
+    var dx
+    var dy
+    var dz
+    var curHp
+    var maxHp
+    var candId
+
+    for (i = 0; i < candidates.size(); i++) {
+      cand = candidates.get(i)
+      if (cand == null || cand === player || !cand.isAlive() || cand.isRemoved()) continue
+      dx = Number(cand.getX()) - px
+      dy = Number(cand.getY()) - py
+      dz = Number(cand.getZ()) - pz
+      if (dx * dx + dy * dy + dz * dz > PLAYER_DEATH_BOSS_HEAL_RADIUS_SQ) continue
+      candId = entityTypeIdOf(cand)
+      if (!isBossEntity(cand, candId)) continue
+      try {
+        curHp = Number(cand.getHealth())
+        maxHp = Number(cand.getMaxHealth())
+        if (curHp > 0 && maxHp > 0 && curHp < maxHp) {
+          cand.heal(maxHp * PLAYER_DEATH_BOSS_HEAL_RATIO)
+          healedCount = healedCount + 1
+        }
+      } catch (eHeal) {
+        warnOnce('deathHealApply', 'Boss 死亡回血失败: ' + eHeal)
+      }
+    }
+
+    if (healedCount > 0) {
+      try {
+        player.tell($Component.literal('你的死亡让附近的 Boss 恢复了 25% 生命值').withColor(0xF87171))
+      } catch (eMsg) { }
+    }
   })
 
   NativeEvents.onEvent($EntityLeaveLevelEvent, function (event) {

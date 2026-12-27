@@ -44,5 +44,15 @@
   "tt.book.gun_experiments.entry.peril": "危难自持 B · 倒置轮盘",
   "tt.book.gun_experiments.entry.maw": "张开的巨口 B · 独头弹",
   "tt.book.gun_experiments.entry.spite": "同罪 B · 负面回收弹",
-  "death.attack.tt.pus_blood": "%1$s 的血肉化成了脓水"
+  "death.attack.tt.pus_blood": "%1$s 的血肉化成了脓水",
+  "item.tt.displacer_cloak": "移位兽皮斗篷",
+  "item.tt.feather_fall_cape": "浮羽落云披风",
+  "item.tt.spider_climb_boots": "灵动蛛行履",
+  "item.tt.misty_step_boots": "迷踪步靴",
+  "item.tt.smite_signet": "至圣辉印戒",
+  "item.tt.berserker_bracers": "狂战士护腕",
+  "item.tt.ogre_power_gauntlets": "食人魔力量护手",
+  "item.tt.beast_whisper_pendant": "兽语林哨坠",
+  "item.tt.prestidigitation_prism": "万象戏法棱镜",
+  "item.tt.identify_monocle": "辨识单片镜"
 }

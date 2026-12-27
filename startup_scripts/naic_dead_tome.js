@@ -26,7 +26,7 @@
 
   var ID = 'naic:dead_tome'
   // 免死走 KubeCurios 1.3.7 的统一优先级：手册 20，比双生低，比怀表（-30）高。
-  var COOLDOWN = 90 * 20
+  var COOLDOWN = 150 * 20
   var FEIGN_TICKS = 10 * 20
   var REGEN_INTERVAL = 40
   var REGEN_HEAL = 2
@@ -100,13 +100,22 @@
   var OUT_OF_WORLD = $RK.create($Registries.DAMAGE_TYPE, $Identifier.parse('minecraft:out_of_world'))
   var STARVE = $RK.create($Registries.DAMAGE_TYPE, $Identifier.parse('minecraft:starve'))
 
-  // 这四类能穿透假死：爆炸（标签）、岩浆、虚空、饥饿分解
+  // 这三类能穿透已激活的假死：爆炸（标签）、岩浆、虚空
+  // 饥饿（minecraft:starve）仅禁止“触发”假死（见 onFatalDamage），避免假死抵债清零饱食度后 10 秒内被原版饿死
   function fatalSource(src) {
     try {
       if (src.is($DTags.IS_EXPLOSION)) return true
-      return src.is(LAVA) || src.is(OUT_OF_WORLD) || src.is(STARVE)
+      return src.is(LAVA) || src.is(OUT_OF_WORLD)
     } catch (e) {
       console.warn('[naic_tome] fatalSource 判定失败：' + e)
+      return false
+    }
+  }
+
+  function isStarveSource(src) {
+    try {
+      return src.is(STARVE)
+    } catch (e) {
       return false
     }
   }
@@ -161,10 +170,10 @@
 
       if (feignUntil > nowMs) {
         if (fatalSource(src)) {
-          dbg('假死中遇到岩浆/爆炸/虚空/饥饿，放行致死')
+          dbg('假死中遇到岩浆/爆炸/虚空，放行致死')
           return undefined
         }
-        dbg('假死中，常规伤害归零')
+        dbg('假死中，常规伤害（含饥饿）归零')
         return CurioEffects.multiplyDamage(0)
       }
 
@@ -211,7 +220,7 @@
         p.persistentData.putLong(KEY_LAST_DMG_TICK, -1)
       } catch (eClr) {}
 
-      if (fatalSource(src)) {
+      if (fatalSource(src) || isStarveSource(src)) {
         return null
       }
 
