@@ -91,8 +91,8 @@
         wDetail(wColors.attack, '噬取', '吸血 20%+1；处决生命低于 12% 的目标（Boss 6%）。'),
         wDetail(wColors.synergy, '运视', '50 格内生物描边，明态白、暗态紫（保持原半径，保性能）。'),
         wDetail(wColors.flight, '定相凝武', '按 V：无凝武只召唤当前形态武器；有凝武则翻转明暗、换成另一把并恒久锁定新形态。冷却 30 秒。'),
-        wDetail(wColors.attack, '凝武 · 巨剪', '35 普通 + 20 魔法，攻速 2.0；命中叠「裁痕」：每层 -8% 护甲 / +4% 受伤（最多 5 层，满层再 -1 护甲），满 5 层 -40% 护甲。'),
-        wDetail(wColors.attack, '凝武 · 镰刀', '暗态下 35+6=41 普通 + 12 虚空，攻速 3.5；横扫 3.0 格 / 45% / 0.4 秒；招架 0.3 / 0.8 秒，CD 1.3 秒。'),
+        wDetail(wColors.attack, '凝武 · 巨剪', '8 普通 + 12 魔法，攻速 1.8；命中叠「裁痕」：每层 -8% 护甲 / +4% 受伤（最多 5 层，满层再 -1 护甲），满 5 层 -40% 护甲。'),
+        wDetail(wColors.attack, '凝武 · 镰刀', '暗态下 10+6=16 普通 + 14 虚空，攻速 2.0；横扫 3.0 格 / 45% / 0.4 秒；招架 0.3 / 0.8 秒，CD 1.3 秒。'),
         wDetail(wColors.synergy, '巨剪辅助', '举盾 ±120°（移速 0.4×）；完全格挡给攻击者挂 2 层裁痕；击杀带 ≥3 层裁痕目标为 8 格内友方回 2 血。'))
       .fatalDamagePriority(30)
       .fatalDamageCooldown(2400)
@@ -106,7 +106,7 @@
     var wJianLore = new $WArrayList()
     wLoreLine(wJianLore, '— 巨剪「缀」·圆满 —', 0xFFAA00)
     wLoreLine(wJianLore, '明态凝出的运线，只裁不杀。', null)
-    wLoreLine(wJianLore, '普通 35 + 魔法 20，攻速 2.0', null)
+    wLoreLine(wJianLore, '普通 8 + 魔法 12，攻速 1.8', null)
     wLoreLine(wJianLore, '裁痕：护甲 -8%/层（最多 5 层 -40%）再 -1 点；受伤 +4%/层；举盾 ±120°', null)
     wLoreLine(wJianLore, '按 V 定相凝武 / 换形态并换武器', 0xAAAAAA)
 
@@ -119,13 +119,13 @@
       .component($WDataComponents.LORE, new $WItemLore(wJianLore))
 
     try { wJian.component($WDataComponents.WEAPON, new $WWeapon(1, 0.0)) } catch (e) { console.warn('[naic][wanman] 巨剪 WEAPON 失败：' + e) }
-    try { wJian.component($WDataComponents.ATTRIBUTE_MODIFIERS, wWeaponAttributes(34.0, -2.0)) } catch (e) { console.warn('[naic][wanman] 巨剪属性失败：' + e) }
+    try { wJian.component($WDataComponents.ATTRIBUTE_MODIFIERS, wWeaponAttributes(7.0, -2.2)) } catch (e) { console.warn('[naic][wanman] 巨剪属性失败：' + e) }
     try { wJian.component($WDataComponents.TOOL, wShearsTool()) } catch (e) {}
 
     var wLianLore = new $WArrayList()
     wLoreLine(wLianLore, '— 镰刀「收讫」·圆满 —', 0xAA0000)
     wLoreLine(wLianLore, '暗态凝出的运线，只收不裁。', null)
-    wLoreLine(wLianLore, '35 普通（暗态 +6 = 41）+ 12 虚空，攻速 3.5', null)
+    wLoreLine(wLianLore, '10 普通（暗态 +6 = 16）+ 14 虚空，攻速 2.0', null)
     wLoreLine(wLianLore, '命中横扫周围 3.0 格内的其他生物（45%，0.4 秒冷却）', null)
     wLoreLine(wLianLore, '按 V 定相凝武 / 换形态并换武器', 0xAAAAAA)
 
@@ -138,7 +138,7 @@
       .rarity($WRarity.EPIC)
       .component($WDataComponents.LORE, new $WItemLore(wLianLore))
 
-    try { wLian.component($WDataComponents.ATTRIBUTE_MODIFIERS, wWeaponAttributes(34.0, -0.5)) } catch (e) { console.warn('[naic][wanman] 镰刀属性失败：' + e) }
+    try { wLian.component($WDataComponents.ATTRIBUTE_MODIFIERS, wWeaponAttributes(9.0, -2.0)) } catch (e) { console.warn('[naic][wanman] 镰刀属性失败：' + e) }
     try { wLian.component($WDataComponents.TOOL, wScytheTool()) } catch (e) { console.warn('[naic][wanman] 镰刀工具失败：' + e) }
 
     console.info('[naic][wanman] 运之具现 · 圆满 注册完成：naic:yunjuxian_wanman / naic:jujian_wanman / naic:shouqi_wanman')

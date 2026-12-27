@@ -85,14 +85,14 @@
         var st = clientState()
         var rem = (ctx.equipped() && st) ? clientRemTicks(st, 'cloakBrokenRem', ctx.player()) : 0
         if (rem > 0) {
-          ctx.line(styled('幻影破散：' + fmtSec(rem) + ' 后重聚', C_WARN, false))
+          ctx.line(styled('破幻中：' + fmtSec(rem) + ' 后恢复', C_WARN, false))
         } else {
-          ctx.line(styled('护甲前分档闪避与减伤（掉血破幻 60 秒）', C_ARCANE, false))
+          ctx.line(styled('小伤闪避，重伤减免（掉血失效 60s）', C_ARCANE, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('护甲前：<8 完全闪避 · 8~12 减半 · >12 20% 概率 ×0.7', C_INFO, false))
-        ctx.line(styled('受任意实际生命伤害后破幻 60 秒（受击不重置）。', C_LORE, false))
+        ctx.line(styled('护甲前：<8 全闪避 · 8~12 减半 · >12 有 20% 概率 ×0.7', C_INFO, false))
+        ctx.line(styled('只要实际掉血就破幻 60s（不重置计时）', C_LORE, false))
       })
       .onEquip(function (ctx) {
         var a = api()
@@ -126,10 +126,10 @@
       .texture('tt:item/spider_climb_boots')
       .hideAttribute()
       .dynamicTooltip(function (ctx) {
-        ctx.line(styled('贴墙前行攀爬 · 潜行悬停（耗饱食）', C_GOOD, false))
+        ctx.line(styled('贴墙按 W 攀爬 · 潜行悬停', C_GOOD, false))
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('水中、露雨或冰/黏液块打滑；饱食归零坠落。', C_LORE, false))
+        ctx.line(styled('耗饱食（饿空会摔）；水里、淋雨或碰冰/黏液打滑', C_LORE, false))
       })
       .onEquip(function (ctx) {
         var a = api()
@@ -154,13 +154,13 @@
       }, 0xE2E8F0)
       .dynamicTooltip(function (ctx) {
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：瞬移至 10 格内安全点（18s / 专注 14s）', C_SILVER, false))
+          ctx.line(styled('主动 [V]：向前瞬移最多 10 格（18s）', C_SILVER, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('不穿实心墙；落地移速 +15%（2 秒）。', C_LORE, false))
+        ctx.line(styled('不穿墙；落地移速 +15%（2s）；专注时冷却 14s', C_LORE, false))
       })
       .script('tt:misty_step_boots')
 
@@ -183,15 +183,15 @@
         var st = clientState()
         var rem = (ctx.equipped() && st) ? clientRemTicks(st, 'smiteRem', ctx.player()) : 0
         if (rem > 0) {
-          ctx.line(styled('圣辉蓄势中：' + fmtSec(rem), C_GOLD, false))
+          ctx.line(styled('蓄势中：' + fmtSec(rem), C_GOLD, false))
         } else if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：耗 15 经验点，下次近战 +2d8（22s）', C_GOLD, false))
+          ctx.line(styled('主动 [V]：下次近战 +2~16 圣伤（22s）', C_GOLD, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('亡灵追加 +1d8、发光 3 秒与轻击退；超时返半冷却。', C_LORE, false))
+        ctx.line(styled('耗 15 经验点；打亡灵再 +1~8、发光 3s 并击退；超时返半冷却', C_LORE, false))
       })
       .onUnequip(function (ctx) {
         var a = api()
@@ -207,8 +207,8 @@
       .texture('tt:item/berserker_bracers')
       .hideAttribute()
       .dynamicTooltip(function (ctx) {
-        ctx.line(styled('无甲：护甲 +14 · 韧性 +4 · 攻击 +4', C_BAD, false))
-        ctx.line(styled('有甲：仅护甲 +4', C_LORE, false))
+        ctx.line(styled('不穿甲：护甲 +14 · 韧性 +4 · 攻击 +4', C_BAD, false))
+        ctx.line(styled('穿任意甲：护甲 +4', C_LORE, false))
       })
       .onEquip(function (ctx) {
         var a = api()
@@ -242,13 +242,13 @@
       }, 0x34D399)
       .dynamicTooltip(function (ctx) {
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：高亮 32 格动物并安抚 12 格（45s）', C_GOOD, false))
+          ctx.line(styled('主动 [V]：高亮并安抚附近动物（45s）', C_GOOD, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('被动：中立动物不主动仇恨；靠近聆听低语。', C_LORE, false))
+        ctx.line(styled('中立动物不主动打你；主动高亮 32 格、消仇恨 12 格', C_LORE, false))
       })
       .onEquip(function (ctx) {
         var a = api()
@@ -274,13 +274,13 @@
       }, 0xF9A8D4)
       .dynamicTooltip(function (ctx) {
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：施放无害小戏法（8s）', 0xF9A8D4, false))
+          ctx.line(styled('主动 [V]：放个无害小戏法（8s）', 0xF9A8D4, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('优先：灭火 → 暗处潜行夜视 → 副手调味 → 星尘烟花。', C_LORE, false))
+        ctx.line(styled('自动选：灭火 → 暗处潜行给夜视 → 星尘烟花', C_LORE, false))
       })
       .script('tt:prestidigitation_prism')
 
@@ -307,16 +307,16 @@
       .dynamicTooltip(function (ctx) {
         var cnt = ctx.getInt('unopened_count', 0)
         if (cnt > 0) {
-          ctx.line(styled('周围 20 格未开启战利品：' + cnt, C_GOLD, false))
+          ctx.line(styled('附近未开箱：' + cnt, C_GOLD, false))
         }
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), C_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：透视锁定最近未开战利品（60s）', C_GOLD, false))
+          ctx.line(styled('主动 [V]：透视最近未开宝箱（60s）', C_GOLD, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, function (ctx) {
-        ctx.line(styled('按本人独立统计与透视 Lootr 容器及矿车。', C_LORE, false))
+        ctx.line(styled('只算 20 格内你自己没开过的战利品箱与矿车', C_LORE, false))
       })
       .onEquip(function (ctx) {
         var a = api()

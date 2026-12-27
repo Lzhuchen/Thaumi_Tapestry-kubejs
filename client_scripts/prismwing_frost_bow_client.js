@@ -172,7 +172,7 @@
     }
 
     if (tier === 1) {
-      lines.push(styled('蓄力 1.0s · 普通箭矢 · 高速弹道（重力 ×0.4）', C_INFO, false))
+      lines.push(styled('蓄力 1.0s · 普通箭矢 · 零重力高速弹道', C_INFO, false))
       lines.push(styled('控制：目盲 2.0s + 缓慢 I（CD 8s）· Boss 仅冰冻与微弱减速', C_INFO, false))
     } else if (tier === 2) {
       lines.push(styled('蓄力 1.2s · 满蓄力 64 格穿透实体射线（方块阻挡）· 未满蓄力零重力凝矢 · 优先耗 150 Mana', C_INFO, false))

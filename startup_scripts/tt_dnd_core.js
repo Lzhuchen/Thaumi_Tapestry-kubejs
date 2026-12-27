@@ -1888,7 +1888,7 @@ var ttDnd = (function () {
     anchors.set(uuid, { expireAt: now + 160, dim: dimId(player.level) })
     player.addTag(ANCHOR_RECOVERY_TAG)
     setEntityNoGravity(player, true)
-    player.setDeltaMovement(0, 0, 0)
+    player.setDeltaMovement(new Vec3(0, 0, 0))
     player.hurtMarked = true
     player.fallDistance = 0
     try { player.resetFallDistance() } catch (e) {}
@@ -2786,7 +2786,7 @@ var ttDnd = (function () {
         } else {
           if (p.isPassenger()) p.stopRiding()
           setEntityNoGravity(p, true)
-          p.setDeltaMovement(0, 0, 0)
+          p.setDeltaMovement(new Vec3(0, 0, 0))
           p.hurtMarked = true
           p.fallDistance = 0
           try { p.resetFallDistance() } catch (e) {}

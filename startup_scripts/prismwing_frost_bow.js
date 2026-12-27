@@ -118,7 +118,7 @@
       radiant: 8,
       manaCost: 0,
       velocity: 3.8,
-      gravityMult: 0.4,
+      gravityMult: 0,
       ctrlCd: 160,
       blindTicks: 40,
       slowTicks: 60,
@@ -2779,12 +2779,7 @@
             TRACKED_ARROWS.delete(key)
             return
           }
-          // T2/T3 已设 setNoGravity(true)，客户端与服务端均按 0 重力直线飞行，不再服务端单边改速度避免位置闪烁
-          // T1 保留轻度下坠（0.4× 原版重力），通过 hurtMarked 同步速度给客户端
-          if (st.tier === 1 && !arrow.isInWater()) {
-            arrow.setMotion(dm.x(), dm.y() - 0.05 * st.gravityMult, dm.z())
-            arrow.hurtMarked = true
-          }
+          // T1/T2/T3 均已设 setNoGravity(true)，客户端与服务端统一按 0 重力直线飞行，避免位置闪烁
           if (arrow.tickCount % 2 === 0) {
             st.level.sendParticles($ParticleTypes.SNOWFLAKE, arrow.getX(), arrow.getY(), arrow.getZ(), 1, 0.02, 0.02, 0.02, 0.0)
             if (st.tier >= 2) {

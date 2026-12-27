@@ -33,7 +33,7 @@
   var VETERAN_QUOTA_MULT = 2.0
   var PLAYER_DEATH_BOSS_HEAL_RADIUS = 64
   var PLAYER_DEATH_BOSS_HEAL_RADIUS_SQ = PLAYER_DEATH_BOSS_HEAL_RADIUS * PLAYER_DEATH_BOSS_HEAL_RADIUS
-  var PLAYER_DEATH_BOSS_HEAL_RATIO = 0.25
+  var PLAYER_DEATH_BOSS_HEAL_RATIO = 0.10
 
   var BOSS_TAG_C_ID = $Identifier.parse('c:bosses')
   var BOSS_TAG_MC_ID = $Identifier.parse('minecraft:bosses')
@@ -123,6 +123,8 @@
   var bucketsByBoss = {}
   // 同场参战伤害贡献：bossDamageContrib[bossUUID][playerUUID] = 累计有效伤害
   var bossDamageContrib = {}
+  // 本条命对 Boss 造成的伤害：bossLifeDamage[bossUUID][playerUUID] = 累计有效伤害（玩家真死后清零）
+  var bossLifeDamage = {}
   // 全员已击杀判定缓存：veteranCacheByBoss[bossUUID] = { empty, allKilled, lastCheckTick }
   var veteranCacheByBoss = {}
   var warnedErrors = {}
@@ -164,7 +166,10 @@
   function sourceEntityOf(source) {
     if (source == null) return null
     try {
-      if (typeof source.getActual === 'function') return source.getActual()
+      if (typeof source.getActual === 'function') {
+        var actual = source.getActual()
+        if (actual != null) return actual
+      }
     } catch (e) { }
     try {
       if (typeof source.getEntity === 'function') return source.getEntity()
@@ -175,10 +180,13 @@
   function sourceMsgIdOf(source) {
     if (source == null) return ''
     try {
-      if (typeof source.getType === 'function') return String(source.getType() || '').toLowerCase()
+      if (typeof source.getMsgId === 'function') {
+        var msgId = source.getMsgId()
+        if (msgId != null && String(msgId)) return String(msgId).toLowerCase()
+      }
     } catch (e) { }
     try {
-      if (typeof source.getMsgId === 'function') return String(source.getMsgId() || '').toLowerCase()
+      if (typeof source.getType === 'function') return String(source.getType() || '').toLowerCase()
     } catch (e2) { }
     return ''
   }
@@ -564,6 +572,7 @@
     if (!uid) return
     if (bucketsByBoss[uid] !== undefined) delete bucketsByBoss[uid]
     if (bossDamageContrib[uid] !== undefined) delete bossDamageContrib[uid]
+    if (bossLifeDamage[uid] !== undefined) delete bossLifeDamage[uid]
     if (veteranCacheByBoss[uid] !== undefined) delete veteranCacheByBoss[uid]
   }
 
@@ -716,24 +725,24 @@
     var anyOk = false
     var lastErr = null
     try {
-      if (typeof event.getNewDamage === 'function') {
-        dealt = Number(event.getNewDamage())
+      if (typeof event.getHealthDamage === 'function') {
+        dealt = Number(event.getHealthDamage())
         anyOk = true
       }
     } catch (e1) {
       lastErr = e1
     }
-    if (!(dealt > 0)) {
+    if (!anyOk) {
       try {
-        if (typeof event.getHealthDamage === 'function') {
-          dealt = Number(event.getHealthDamage())
+        if (typeof event.getNewDamage === 'function') {
+          dealt = Number(event.getNewDamage())
           anyOk = true
         }
       } catch (e2) {
         lastErr = e2
       }
     }
-    if (!(dealt > 0)) {
+    if (!anyOk) {
       try {
         if (typeof event.getInflictedDamage === 'function') {
           dealt = Number(event.getInflictedDamage())
@@ -765,6 +774,13 @@
       bossDamageContrib[bossUUID] = contribMap
     }
     contribMap[playerUUID] = (Number(contribMap[playerUUID]) || 0) + dealt
+
+    var lifeMap = bossLifeDamage[bossUUID]
+    if (lifeMap === undefined) {
+      lifeMap = {}
+      bossLifeDamage[bossUUID] = lifeMap
+    }
+    lifeMap[playerUUID] = (Number(lifeMap[playerUUID]) || 0) + dealt
   })
 
   // 死亡重生 / 末地传送门返回时保留 tt_killed_bosses
@@ -793,27 +809,29 @@
     clearBossState(entity)
   })
 
-  // 玩家真正死亡后（LOWEST，跳过已被免死/图腾取消的死亡），给 64 格内 Boss 回复 25% 最大生命值
+  // 玩家真正死亡后（LOWEST，跳过已被免死/图腾取消的死亡），按其本条命对 64 格内 Boss 造成的实际伤害回血，上限为 Boss 最大生命值的 10%
   NativeEvents.onEvent($EventPriority.LOWEST, $LivingDeathEvent, function (event) {
     if (event.isCanceled && event.isCanceled()) return
     var player = event.getEntity()
     if (!(player instanceof $Player) || player.isSpectator()) return
     var lvl = levelOf(player)
     if (lvl == null || isClientLevel(lvl)) return
+    var deadPlayerUUID = uuidOf(player)
+    if (!deadPlayerUUID) return
 
     var candidates = null
     try {
       candidates = lvl.getEntitiesOfClass($LivingEntity, player.getBoundingBox().inflate(PLAYER_DEATH_BOSS_HEAL_RADIUS))
     } catch (eList) {
       warnOnce('deathHealScan', '扫描附近 Boss 失败: ' + eList)
-      return
     }
-    if (candidates == null) return
 
     var px = Number(player.getX())
     var py = Number(player.getY())
     var pz = Number(player.getZ())
     var healedCount = 0
+    var firstHealed = 0
+    var firstMaxHp = 0
     var i
     var cand
     var dx
@@ -822,32 +840,71 @@
     var curHp
     var maxHp
     var candId
+    var candUUID
+    var lifeMap
+    var dealtThisLife
+    var cap
+    var healAmt
+    var actualHeal
 
-    for (i = 0; i < candidates.size(); i++) {
-      cand = candidates.get(i)
-      if (cand == null || cand === player || !cand.isAlive() || cand.isRemoved()) continue
-      dx = Number(cand.getX()) - px
-      dy = Number(cand.getY()) - py
-      dz = Number(cand.getZ()) - pz
-      if (dx * dx + dy * dy + dz * dz > PLAYER_DEATH_BOSS_HEAL_RADIUS_SQ) continue
-      candId = entityTypeIdOf(cand)
-      if (!isBossEntity(cand, candId)) continue
-      try {
-        curHp = Number(cand.getHealth())
-        maxHp = Number(cand.getMaxHealth())
-        if (curHp > 0 && maxHp > 0 && curHp < maxHp) {
-          cand.heal(maxHp * PLAYER_DEATH_BOSS_HEAL_RATIO)
-          healedCount = healedCount + 1
+    if (candidates != null) {
+      for (i = 0; i < candidates.size(); i++) {
+        cand = candidates.get(i)
+        if (cand == null || cand === player || !cand.isAlive() || cand.isRemoved()) continue
+        dx = Number(cand.getX()) - px
+        dy = Number(cand.getY()) - py
+        dz = Number(cand.getZ()) - pz
+        if (dx * dx + dy * dy + dz * dz > PLAYER_DEATH_BOSS_HEAL_RADIUS_SQ) continue
+        candId = entityTypeIdOf(cand)
+        if (!isBossEntity(cand, candId)) continue
+        candUUID = uuidOf(cand)
+        if (!candUUID) continue
+        lifeMap = bossLifeDamage[candUUID]
+        dealtThisLife = lifeMap ? (Number(lifeMap[deadPlayerUUID]) || 0) : 0
+        if (!(dealtThisLife > 0)) continue
+        try {
+          curHp = Number(cand.getHealth())
+          maxHp = Number(cand.getMaxHealth())
+          if (curHp > 0 && maxHp > 0 && curHp < maxHp) {
+            cap = maxHp * PLAYER_DEATH_BOSS_HEAL_RATIO
+            healAmt = Math.min(dealtThisLife, cap)
+            if (healAmt > 0) {
+              cand.heal(healAmt)
+              actualHeal = Math.max(0, Number(cand.getHealth()) - curHp)
+              if (actualHeal > 0) {
+                if (healedCount === 0) {
+                  firstHealed = actualHeal
+                  firstMaxHp = maxHp
+                }
+                healedCount = healedCount + 1
+              }
+            }
+          }
+        } catch (eHeal) {
+          warnOnce('deathHealApply', 'Boss 死亡回血失败: ' + eHeal)
         }
-      } catch (eHeal) {
-        warnOnce('deathHealApply', 'Boss 死亡回血失败: ' + eHeal)
       }
     }
 
-    if (healedCount > 0) {
+    // 玩家死亡后清空其所有 Boss 的“本条命伤害”记录（不影响 bossDamageContrib 击杀贡献）
+    var bKey
+    var bMap
+    for (bKey in bossLifeDamage) {
+      bMap = bossLifeDamage[bKey]
+      if (bMap && bMap[deadPlayerUUID] !== undefined) {
+        delete bMap[deadPlayerUUID]
+      }
+    }
+
+    if (healedCount === 1) {
       try {
-        player.tell($Component.literal('你的死亡让附近的 Boss 恢复了 25% 生命值').withColor(0xF87171))
+        var pctText = firstMaxHp > 0 ? ((firstHealed / firstMaxHp) * 100).toFixed(1) + '%' : ''
+        player.tell($Component.literal('你的死亡让附近的 Boss 恢复了 ' + firstHealed.toFixed(1) + ' 点生命值（' + pctText + '，上限 10%）').withColor(0xF87171))
       } catch (eMsg) { }
+    } else if (healedCount > 1) {
+      try {
+        player.tell($Component.literal('你的死亡让附近 ' + healedCount + ' 个 Boss 恢复了本命造成的生命值（上限 10%）').withColor(0xF87171))
+      } catch (eMsg2) { }
     }
   })
 
@@ -861,6 +918,7 @@
   NativeEvents.onEvent($ServerStoppingEvent, function () {
     bucketsByBoss = {}
     bossDamageContrib = {}
+    bossLifeDamage = {}
     veteranCacheByBoss = {}
   })
 })()
