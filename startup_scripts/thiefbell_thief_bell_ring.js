@@ -4,7 +4,6 @@
   // 需要用到的 Java 类：药水、装备槽、物品堆、坐标向量
   const $MobEffects = Java.loadClass('net.minecraft.world.effect.MobEffects')
   const $MobEffectInstance = Java.loadClass('net.minecraft.world.effect.MobEffectInstance')
-  const $EquipmentSlot = Java.loadClass('net.minecraft.world.entity.EquipmentSlot')
   const $ItemStack = Java.loadClass('net.minecraft.world.item.ItemStack')
   const $Vec3 = Java.loadClass('net.minecraft.world.phys.Vec3')
   const $Player = Java.loadClass('net.minecraft.world.entity.player.Player')
@@ -28,18 +27,8 @@
   const $LootParamSets = Java.loadClass('net.minecraft.world.level.storage.loot.parameters.LootContextParamSets')
   const SYNC_CHANNEL = 'thiefbell:sync'
   const lootCountKey = 'thiefbell:mob_loot_count'
-  const carryCountKey = 'thiefbell:carry_steal_count'
-  const CARRY_STEAL_MAX_PER_MOB = 2
-  const CARRY_STEAL_COOLDOWN_TICKS = 60 // 3 秒
-  const carryStealReadyAt = {} // wearer UUID -> gameTime (tick)
   const syncWasActive = {} // wearer UUID -> 上次同步时是否存在活跃计时，用于在归零时发一次清理包
   let clientState = null // 仅客户端读取，由 client_scripts/thiefbell_tooltip_sync.js 通过 global.thiefbellSetClientState 更新
-
-  // “携带物”判定用的槽位：头、胸、腿、脚、主手、副手
-  const carrySlots = [
-    $EquipmentSlot.HEAD, $EquipmentSlot.CHEST, $EquipmentSlot.LEGS,
-    $EquipmentSlot.FEET, $EquipmentSlot.MAINHAND, $EquipmentSlot.OFFHAND
-  ]
 
   // 被压低追击范围的怪物：UUID -> { mob, id }，技能结束或卸下时移除瞬态 Modifier
   const veilFollowRange = {}
@@ -115,20 +104,11 @@
     return 0
   }
 
-  function showCarryHud(wearer, text, color) {
-    if (!(wearer instanceof $ServerPlayer)) return
-    var comp = $Component.literal(text).withColor(color)
-    try {
-      wearer.sendOverlayMessage(comp)
-    } catch (error) { }
-  }
-
-  // 把扒窃冷却 / 主动隐身剩余 / 代价窗口剩余同步给客户端，用于 GUI 角标、进度条与动态 Tooltip。
+  // 把主动隐身剩余 / 代价窗口剩余同步给客户端，用于 GUI 角标、进度条与动态 Tooltip。
   // 主动技 [V] 总冷却（1500 tick）由 KubeCurios 的 activeSkillCooldown 原生同步与渲染。
   function syncClientState(wearer, now, force) {
     if (!(wearer instanceof $ServerPlayer)) return
     var uid = wearer.getUuid().toString()
-    var carryRem = Math.max(0, Math.round((carryStealReadyAt[uid] || 0) - now))
     var veilRem = 0
     if (wearer.entityTags().contains('thiefbell_veil_active')) {
       var start = veilStartedAt[uid] || 0
@@ -141,46 +121,15 @@
     }
     var penUntil = veilPenaltyUntil[uid] || 0
     var penRem = penUntil > now ? Math.max(0, Math.round(penUntil - now)) : 0
-    var hasActive = carryRem > 0 || veilRem > 0 || penRem > 0
+    var hasActive = veilRem > 0 || penRem > 0
     if (!force && !hasActive && !syncWasActive[uid]) return
     syncWasActive[uid] = hasActive
     try {
       var tag = new $CompoundTag()
-      tag.putInt('carryRem', carryRem)
       tag.putInt('veilRem', veilRem)
       tag.putInt('penRem', penRem)
       wearer.sendData(SYNC_CHANNEL, tag)
     } catch (error) { }
-  }
-
-  // 随机击落目标一件非空槽位里的装备/手持物，并让它掉在原地。
-  // 对玩家不生效：攻击玩家不会因此掉物品。Boss 也排除（避免扒光带装备的模组 Boss）。
-  // 每只生物最多成功 2 次；成功返回 true。
-  function dropCarriedItem(wearer, target) {
-    if (target instanceof $Player) return false
-    if (isBoss(target)) return false
-
-    var data = target.getPersistentData()
-    var used = data.getIntOr(carryCountKey, 0)
-    if (used >= CARRY_STEAL_MAX_PER_MOB) {
-      showCarryHud(wearer, '扒窃上限：该目标已达 ' + used + '/' + CARRY_STEAL_MAX_PER_MOB, 0x9AA5B1)
-      return false
-    }
-
-    // 先收集所有非空槽位，避免选中空槽
-    var candidates = carrySlots.filter(slot => !target.getItemBySlot(slot).isEmpty())
-    if (candidates.length === 0) return false
-
-    // 随机挑一个槽位，复制物品、清空槽位、生成掉落物
-    var slot = candidates[Math.floor(Math.random() * candidates.length)]
-    var stack = target.getItemBySlot(slot).copy()
-    target.setItemSlot(slot, $ItemStack.EMPTY)
-    target.spawnAtLocation(stack, $Vec3.ZERO)
-
-    var next = used + 1
-    data.putInt(carryCountKey, next)
-    showCarryHud(wearer, '扒窃成功 (' + next + '/' + CARRY_STEAL_MAX_PER_MOB + ')', 0x7AE582)
-    return true
   }
 
   // 取实体注册 ID，例如 minecraft:villager；取不到时返回空串。
@@ -258,7 +207,7 @@
   }
 
   function tryDropMobLoot(wearer, target) {
-    if (target.getMaxHealth() >= 200) return
+    if (!target || (target instanceof $Player) || target.getMaxHealth() >= 200) return
     var data = target.getPersistentData()
     var used = data.getIntOr(lootCountKey, 0)
     // 30% 掷取目标战利品表；每只生物最多成功 2 次，最大生命 ≥200 无效
@@ -554,7 +503,6 @@
         } catch (error) { }
         clientState = {
           recvTick: recv,
-          carryRem: Number(tag.getIntOr('carryRem', 0)),
           veilRem: Number(tag.getIntOr('veilRem', 0)),
           penRem: Number(tag.getIntOr('penRem', 0))
         }
@@ -759,22 +707,9 @@
       var wearer = ctx.entity()
       var target = ctx.target()
       // 只有潜行、且目标还活着时才掷概率效果；已死亡的目标不再额外掉落，避免双倍收益
-      if (!wearer.isShiftKeyDown() || !target.isAlive()) return
+      if (!target || !wearer.isShiftKeyDown() || !target.isAlive()) return
 
       tryDropMobLoot(wearer, target)
-
-      // 25%：随机击落目标一件携带物（盔甲、主副手、村民/女巫手持物等）
-      // 每只生物最多生效 2 次；两次尝试间隔至少 3 秒（60 tick），连点会重置冷却且不触发
-      if (!(target instanceof $Player) && !isBoss(target)) {
-        var uid = wearer.getUuid().toString()
-        var now = getNowTick(wearer)
-        var readyAt = carryStealReadyAt[uid] || 0
-        carryStealReadyAt[uid] = now + CARRY_STEAL_COOLDOWN_TICKS
-        if (now >= readyAt && Math.random() < 0.25) {
-          dropCarriedItem(wearer, target)
-        }
-        syncClientState(wearer, now, true)
-      }
 
       // 10%：按目标类型偷取特殊物品（每只生物最多成功一次）
       // 村民/流浪商人 → 交易商品 + 绿宝石等；猪灵 → 可交易商品/金锭；
@@ -785,7 +720,7 @@
     }
   })
 
-  // 玩家登出时清理内存中的冷却/同步/复扫时间戳，避免长期运行内存累积
+  // 玩家登出：恢复怪物追踪距离、若帷幕仍开启则触发惩罚防重登白嫖
   try {
     var $PlayerLoggedOutEvent = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerLoggedOutEvent')
     NativeEvents.onEvent($PlayerLoggedOutEvent, function (event) {
@@ -793,11 +728,36 @@
         var player = event.getEntity()
         if (player == null) return
         var uid = player.getUuid().toString()
-        delete carryStealReadyAt[uid]
+        restoreFor(uid)
+        if ((veilStartedAt[uid] || 0) > 0) {
+          startVeilPenalty(player, getNowTick(player))
+        }
         delete syncWasActive[uid]
         delete veilNeutralAt[uid]
         delete veilStartedAt[uid]
-        // veilPenaltyUntil 有意保留在内存中，防止通过重登跳过主动技结束后的 10 秒代价窗口
+        // veilPenaltyUntil 有意保留，防止通过重登跳过 10 秒代价窗口
+      } catch (error) { }
+    })
+  } catch (error) { }
+
+  // 停服清理：恢复所有被压低追击距离的怪物并清空模块级缓存
+  try {
+    var $ServerStoppingEvent = Java.loadClass('net.neoforged.neoforge.event.server.ServerStoppingEvent')
+    NativeEvents.onEvent($ServerStoppingEvent, function () {
+      try {
+        var keys = Object.keys(veilFollowRange)
+        var i
+        for (i = 0; i < keys.length; i++) {
+          restoreFollowRange(keys[i])
+        }
+        var maps = [syncWasActive, veilNeutralAt, veilStartedAt, veilPenaltyUntil, veilFollowRange]
+        var m
+        var mk
+        var ks
+        for (m = 0; m < maps.length; m++) {
+          ks = Object.keys(maps[m])
+          for (mk = 0; mk < ks.length; mk++) delete maps[m][ks[mk]]
+        }
       } catch (error) { }
     })
   } catch (error) { }

@@ -87,8 +87,6 @@
         var player = ctx.player()
         var st = clientState()
         if (ctx.equipped() && st) {
-          var carryRem = clientRemTicks(st, 'carryRem', player)
-          if (carryRem > 0) return '扒' + Math.ceil(carryRem / 20.0)
           var veilRem = clientRemTicks(st, 'veilRem', player)
           if (veilRem > 0) return '隐'
         }
@@ -103,8 +101,6 @@
         var player = ctx.player()
         var st = clientState()
         if (ctx.equipped() && st) {
-          var carryRem = clientRemTicks(st, 'carryRem', player)
-          if (carryRem > 0) return Math.min(1, carryRem / 60.0)
           var veilRem = clientRemTicks(st, 'veilRem', player)
           if (veilRem > 0) return Math.min(1, veilRem / 300.0)
         }
@@ -118,10 +114,9 @@
       // 默认折叠：精简摘要 + 实时冷却状态 + KubeCurios 自动生成的「按住 Shift 查看 详细说明」
       .dynamicTooltip(ctx => {
         ctx.line(styled('佩戴：移速 +15% · 敌对察觉 -50%', C_GOOD, false))
-        ctx.line(styled('偷取：击落携带物 25% · 掷战利品 30%', C_GOLD, false))
+        ctx.line(styled('偷取：潜行命中 30% 抽取战利品', C_GOLD, false))
         var player = ctx.player()
         var st = clientState()
-        var carryRem = (ctx.equipped() && st) ? clientRemTicks(st, 'carryRem', player) : 0
         var veilRem = (ctx.equipped() && st) ? clientRemTicks(st, 'veilRem', player) : 0
         var penRem = st ? clientRemTicks(st, 'penRem', player) : 0
         var activeTicks = ctx.onCooldown() ? ctx.cooldownTicks() : 0
@@ -134,11 +129,6 @@
         } else {
           ctx.line(styled('主动 [V]：已就绪', C_GOOD, false))
         }
-        if (carryRem > 0) {
-          ctx.line(styled('扒窃冷却：' + fmtSec(carryRem) + '（连点重置）', C_WARN, false))
-        } else {
-          ctx.line(styled('扒窃冷却：已就绪', C_GOOD, false))
-        }
       })
       // 按住 Shift 展开：每类信息只占一行，标签不重复，长句自动换行
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
@@ -147,8 +137,8 @@
         ctx.line(detail(C_GOOD, '常驻', '移速 +15%，敌对生物察觉距离 -50%'))
         ctx.line(detail(C_GOOD, '潜行', '自身隐身 + 失明 III，受到伤害 -10%'))
         ctx.line(detail(C_GOOD, '描边', '周围 20 格生物白色高亮（仅自己可见）'))
-        ctx.line(detail(C_GOLD, '偷取', '25% 携带物 · 30% 战利品 · 10% 特殊物品（村民/猪灵/女巫/容器）'))
-        ctx.line(detail(C_WARN, '上限', '战利品与携带物每只生物各最多 2 次；战利品对最大生命 ≥200 无效；扒窃尝试间隔 3 秒（连点重置）'))
+        ctx.line(detail(C_GOLD, '偷取', '30% 战利品 · 10% 特殊物品（村民/猪灵/女巫/容器）'))
+        ctx.line(detail(C_WARN, '上限', '战利品每只生物最多 2 次，对最大生命 ≥200 无效'))
         ctx.line(detail(C_BAD, '背刺', '背后潜行伤害 ×2，击杀非 Boss 掉落翻倍'))
         ctx.line(detail(C_CYAN, '主动', '默认 V：隐身 + 迅捷 II 15 秒，清 32 格仇恨并压低追击范围'))
         ctx.line(detail(C_BAD, '代价', '结束后 10 秒：造成伤害 -50%，受到伤害 +20%'))

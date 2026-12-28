@@ -104,7 +104,7 @@
     var mainHit = false
     var offHit = false
     try { mainHit = isDirk(player.getMainHandItem()) } catch (e) { }
-    try { offHit = isDirk(player.getOffHandItem()) } catch (e2) { }
+    try { offHit = isDirk(player.getOffhandItem()) } catch (e2) { }
     if (!triggered && !mainHit && !offHit) return
 
     if (isUnlocked(player)) return
@@ -136,7 +136,7 @@
     var mainHit = false
     var offHit = false
     try { mainHit = isDirk(player.getMainHandItem()) } catch (e) { }
-    try { offHit = isDirk(player.getOffHandItem()) } catch (e2) { }
+    try { offHit = isDirk(player.getOffhandItem()) } catch (e2) { }
     if (!triggered && !mainHit && !offHit) return
 
     if (isUnlocked(player)) return

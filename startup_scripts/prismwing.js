@@ -1,8 +1,12 @@
 const prismwing = (() => {
   const Curios = Java.loadClass('top.theillusivec4.curios.api.CuriosCapability')
   const ServerPlayer = Java.loadClass('net.minecraft.server.level.ServerPlayer')
+  const Player = Java.loadClass('net.minecraft.world.entity.player.Player')
   const LivingEntity = Java.loadClass('net.minecraft.world.entity.LivingEntity')
   const Enemy = Java.loadClass('net.minecraft.world.entity.monster.Enemy')
+  const Villager = Java.loadClass('net.minecraft.world.entity.npc.villager.Villager')
+  const TamableAnimal = Java.loadClass('net.minecraft.world.entity.TamableAnimal')
+  const OwnableEntity = Java.loadClass('net.minecraft.world.entity.OwnableEntity')
   const Projectile = Java.loadClass('net.minecraft.world.entity.projectile.Projectile')
   const Effects = Java.loadClass('net.minecraft.world.effect.MobEffects')
   const Effect = Java.loadClass('net.minecraft.world.effect.MobEffectInstance')
@@ -107,10 +111,24 @@ const prismwing = (() => {
     })
   }
 
+  function isProtectedFriendly(entity) {
+    if (entity == null) return true
+    if (entity instanceof Player || entity instanceof Villager) return true
+    try {
+      if (entity instanceof TamableAnimal && entity.isTame()) return true
+    } catch (e) { }
+    try {
+      if (entity instanceof OwnableEntity && entity.getOwner() != null) return true
+    } catch (e2) { }
+    return false
+  }
+
   function chillingBurst(player, center, radius, damage, blindTicks) {
     const level = player.level
-    pulse(player, center, radius, DamageTypes.FREEZE, damage, target => giveEffect(target, Effects.BLINDNESS, blindTicks, 0))
-    if (center.isAlive() && !(center instanceof Enemy)) {
+    pulse(player, center, radius, DamageTypes.FREEZE, damage, target => {
+      if (!isProtectedFriendly(target)) giveEffect(target, Effects.BLINDNESS, blindTicks, 0)
+    })
+    if (center.isAlive() && !(center instanceof Enemy) && !isProtectedFriendly(center)) {
       center.hurtServer(level, level.damageSources().source(DamageTypes.FREEZE, player), damage)
       if (center.isAlive()) giveEffect(center, Effects.BLINDNESS, blindTicks, 0)
     }
@@ -143,10 +161,10 @@ const prismwing = (() => {
         const wearer = ctx.entity()
         if (stage < 2 || !wearer.isAlive() || !ranged(ctx) || tier(wearer) !== stage) return
         const target = ctx.target()
-        if (target.isAlive()) giveEffect(target, Effects.SLOWNESS, 60, 1)
+        if (target.isAlive() && !isProtectedFriendly(target)) giveEffect(target, Effects.SLOWNESS, 60, 1)
         if (stage === 3) {
           prismwingPrismaticBeam.markProjectileHit(wearer, target)
-          if (wearer.getRandom().nextFloat() < burst.chance) {
+          if (!isProtectedFriendly(target) && wearer.getRandom().nextFloat() < burst.chance) {
             chillingBurst(wearer, target, burst.radius, burst.damage, burst.blindTicks)
           }
         }
@@ -197,6 +215,22 @@ const prismwing = (() => {
     const stage = tier(target)
     if (stage < 2 || target.getRandom().nextFloat() >= projectileShield[stage]) return
     event.setCanceled(true)
+    var projPos = projectile.position()
+    if (stage === 2) {
+      try {
+        CuriosVfx.shockwave(target.level, projPos, {
+          follow: false,
+          radius: 1.35,
+          rings: 1,
+          width: 0.055,
+          duration: 10,
+          fadeIn: 1,
+          fadeOut: 7,
+          color: 0x9ceaff,
+          coreColor: 0xffffff
+        })
+      } catch (eShieldVfx) { }
+    }
     projectile.discard()
     target.level.sendParticles(Particles.SNOWFLAKE, projectile.getX(), projectile.getY(), projectile.getZ(), 10, 0.15, 0.15, 0.15, 0.05)
   })
@@ -251,26 +285,35 @@ const prismwing = (() => {
 
     const duration = rewriteDuration(equipped(player, 'necklace', [pendant]) > 0)
     const deadline = now + duration
-    const protection = CurioEffects.preventDeath(player.getMaxHealth())
-    persisted.putLong(cooldownKey, deadline)
-    root.put('PlayerPersisted', persisted)
     const server = level.getServer()
-    // KubeCurios restores health after this callback returns; play the effects after that.
-    try {
-      server.schedule(server.wrapRunnable(() => {
-        if (!player.isAlive() || player.hasDisconnected() || player.level !== level) return
-        try {
-          syncTooltipCooldown(player, deadline)
-          playRewriteEffects(player, level)
-          player.addItemCooldown(tiers[2], duration)
-        } catch (error) {
-          console.error('[PrismWing] 虹光改写演出失败: ' + error)
-        }
-      }))
-    } catch (error) {
-      console.error('[PrismWing] 虹光改写演出排程失败: ' + error)
-    }
-    return protection
+    // 副作用放入 preventDeath 成功回调，避免被更高优先级免死接管时误写冷却与播特效
+    return CurioEffects.preventDeath(player.getMaxHealth(), after => {
+      const target = after.entity()
+      if (!target || !isPlayer(target)) return
+      try {
+        var tRoot = target.getPersistentData()
+        var tPersisted = tRoot.getCompoundOrEmpty('PlayerPersisted')
+        tPersisted.putLong(cooldownKey, deadline)
+        tRoot.put('PlayerPersisted', tPersisted)
+      } catch (ePd) {
+        console.error('[PrismWing] 虹光改写冷却写入失败: ' + ePd)
+      }
+      // KubeCurios restores health after this callback returns; play the effects after that.
+      try {
+        server.schedule(server.wrapRunnable(() => {
+          if (!target.isAlive() || target.hasDisconnected() || target.level !== level) return
+          try {
+            syncTooltipCooldown(target, deadline)
+            playRewriteEffects(target, level)
+            target.addItemCooldown(tiers[2], duration)
+          } catch (error) {
+            console.error('[PrismWing] 虹光改写演出失败: ' + error)
+          }
+        }))
+      } catch (error) {
+        console.error('[PrismWing] 虹光改写演出排程失败: ' + error)
+      }
+    })
   }
 
   function playRewriteEffects(player, level) {
@@ -303,6 +346,110 @@ const prismwing = (() => {
       radius = 3 + (index % 3) * 3
       level.sendParticles(new Dust(colors[index % colors.length], 1.2), player.getX() + Math.cos(angle) * radius,
         player.getY() + 0.8, player.getZ() + Math.sin(angle) * radius, 2, 0.2, 0.15, 0.2, 0)
+    }
+    // KubeCurios 1.5.0 虹光改写终局演出：三重冲击波 + 碎裂穹顶 + 脚下十二芒虹彩星阵
+    try {
+      CuriosVfx.shockwave(level, player, {
+        yOffset: 0.25,
+        follow: false,
+        radius: 12.0,
+        rings: 3,
+        width: 0.18,
+        duration: 30,
+        fadeIn: 1,
+        fadeOut: 16,
+        color: 0x80f0ff,
+        coreColor: 0xffffff
+      })
+      CuriosVfx.shieldDome(level, player, {
+        yOffset: 0.0,
+        follow: true,
+        kind: 'sphere',
+        radiusExpr: 'lerp(0.8, 2.7, smoothstep(0, 0.35, p))',
+        rings: 10,
+        segments: 20,
+        fillAlpha: 0.18,
+        wireframe: true,
+        duration: 40,
+        fadeIn: 2,
+        fadeOut: 18,
+        color: 0x80f0ff,
+        coreColor: 0xffffff
+      })
+      CuriosVfx.geometry(level, player, {
+        yOffset: 0.12,
+        follow: true,
+        duration: 55,
+        fadeIn: 4,
+        fadeOut: 18,
+        layers: [
+          {
+            type: 'ring',
+            radius: 3.8,
+            spin: 't * 1.4',
+            samples: 72,
+            width: 0.11,
+            color: 0x80f0ff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.65)',
+            colorMix: 0.28,
+            scaleExpr: 'lerp(0.3, 1.0, smoothstep(0, 0.18, p))',
+            alphaExpr: '1.0 - smoothstep(0.68, 1.0, p)',
+            emissive: true
+          },
+          {
+            type: 'star',
+            points: 6,
+            step: 2,
+            radius: 3.2,
+            spin: 't * 1.9',
+            width: 0.085,
+            color: 0xb84dff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.75 + 0.15)',
+            colorMix: 0.32,
+            scaleExpr: 'lerp(0.2, 1.0, smoothstep(0, 0.22, p))',
+            alphaExpr: '0.92 * (1.0 - smoothstep(0.65, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'star',
+            points: 6,
+            step: 2,
+            radius: 3.2,
+            spin: '-t * 1.9 + pi / 6',
+            width: 0.085,
+            color: 0x4de6ff,
+            coreColor: 0xffffff,
+            hue: 'fract(u - t * 0.75 + 0.55)',
+            colorMix: 0.32,
+            scaleExpr: 'lerp(0.2, 1.0, smoothstep(0, 0.22, p))',
+            alphaExpr: '0.92 * (1.0 - smoothstep(0.65, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'orbit_trail',
+            count: 7,
+            exposure: 0.9,
+            samples: 48,
+            angle: 't * 3.6 + i * tau / count',
+            radius: 'lerp(1.1, 3.6, smoothstep(0, 0.3, p))',
+            tiltX: 0.0,
+            tiltY: 0.0,
+            tiltZ: 0.0,
+            offset: [0, 0.9, 0],
+            width: 0.055,
+            color: 0xffffff,
+            coreColor: 0xffffff,
+            hue: 'fract(t * 0.5 + i / count)',
+            colorMix: 0.25,
+            alphaExpr: '0.9 * (1.0 - smoothstep(0.6, 1.0, p))',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eRewriteVfx) {
+      console.warn('[PrismWing] 虹光改写 Vfx 失败: ' + eRewriteVfx)
     }
   }
 
@@ -449,6 +596,93 @@ StartupEvents.registry('item', event => {
       detail(colors.attack, '弹射物', '伤害 +' + percent(prismwing.projectileMultiplier[2] - 1) + '，命中时施加 3 秒缓慢 II。'),
       detail(colors.flight, '滑翔', '下落时按住跳跃键缓降。')
     ]))
+    .curioVfx(vfx => {
+      // 二阶异形霜翼光环（机娘风）：向后微歪戴在头顶后上方，淡冰蓝无虹彩，安静缓慢旋转
+      vfx.geometry({
+        bone: 'head',
+        layers: [
+          // 1. 主缺口外环（留出不对称断口）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.40,
+            arcStart: 0.0,
+            arcEnd: 4.15,
+            spin: 't * 0.25',
+            samples: 28,
+            width: 0.022,
+            color: 0x8adfff,
+            coreColor: 0xf2fdff,
+            alpha: 0.72,
+            emissive: true
+          },
+          // 2. 错位外扩短弧（机械副翼断环，嵌入主缺口）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.46,
+            arcStart: 4.55,
+            arcEnd: 5.82,
+            spin: 't * 0.25',
+            samples: 14,
+            width: 0.024,
+            color: 0xbef2ff,
+            coreColor: 0xffffff,
+            alpha: 0.66,
+            emissive: true
+          },
+          // 3. 反向纤细刻度弧（平衡不对称轮廓）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.44,
+            arcStart: 1.90,
+            arcEnd: 2.55,
+            spin: 't * 0.25',
+            samples: 10,
+            width: 0.013,
+            color: 0x6fd0ff,
+            coreColor: 0xe8fbff,
+            alpha: 0.56,
+            emissive: true
+          },
+          // 4. 异形三瓣切角内框（极坐标缓慢反转）
+          {
+            type: 'curve',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            closed: true,
+            rExpr: '0.26 + 0.055 * cos(3 * theta) + 0.028 * cos(6 * theta)',
+            spin: '-t * 0.17',
+            samples: 36,
+            width: 0.014,
+            color: 0x80e6ff,
+            coreColor: 0xffffff,
+            alpha: 0.48,
+            emissive: true
+          },
+          // 5. 极细内收断环（收拢内外几何层）
+          {
+            type: 'ring',
+            offset: [0.08, 0.66, -0.09],
+            rot: [-18, 0, -20],
+            radius: 0.34,
+            arcStart: 0.35,
+            arcEnd: 5.90,
+            spin: '-t * 0.17',
+            samples: 32,
+            width: 0.010,
+            color: 0x9ceaff,
+            coreColor: 0xe8fbff,
+            alpha: 0.32,
+            emissive: true
+          }
+        ]
+      })
+    })
     .script(prismwing.tiers[1])
 
   event.create(prismwing.tiers[2], 'kubecurios:curio')
@@ -482,6 +716,82 @@ StartupEvents.registry('item', event => {
     .attribute('neoforge:creative_flight', 1, 'add_value').hideAttribute()
     .itemAppearance('right_arm', -0.75, -4.5, 0, 0.56)
     .itemAppearance('head', 'prismwing:prism_dragon_halo', 0, -12, 0, 0.65)
+    .curioVfx(vfx => {
+      // 头顶虹彩圣冠细环（随头部骨骼仰俯）
+      vfx.geometry({
+        bone: 'head',
+        layers: [
+          {
+            type: 'ring',
+            offset: [0, 0.62, 0],
+            radius: 0.44,
+            spin: 't * 0.7',
+            samples: 48,
+            width: 0.024,
+            color: 0x80f0ff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.16)',
+            colorMix: 0.25,
+            alpha: 0.68,
+            emissive: true
+          },
+          {
+            type: 'star',
+            offset: [0, 0.62, 0],
+            points: 6,
+            step: 2,
+            radius: 0.36,
+            spin: '-t * 0.55',
+            width: 0.018,
+            color: 0xe26eff,
+            coreColor: 0xffffff,
+            hue: 'fract(u - t * 0.2 + 0.5)',
+            colorMix: 0.32,
+            alpha: 0.52,
+            emissive: true
+          }
+        ]
+      })
+      // 周身三道流转虹彩星轨与斜倾腰环（第三人称仙气拉满、不遮挡第一人称视野）
+      vfx.geometry({
+        bone: 'body',
+        layers: [
+          {
+            type: 'orbit_trail',
+            offset: [0, -0.55, 0],
+            count: 3,
+            exposure: 1.0,
+            samples: 48,
+            angle: 't * 1.45 + i * tau / count',
+            radius: '0.92 + 0.08 * sin(t * 2.1 + i * 2.0)',
+            tiltX: 0.34,
+            tiltZ: 0.26,
+            width: 0.032,
+            color: 0x80f0ff,
+            coreColor: 0xffffff,
+            hue: 'fract(t * 0.22 + i / count)',
+            colorMix: 0.30,
+            alpha: 0.72,
+            emissive: true
+          },
+          {
+            type: 'ring',
+            offset: [0, -0.55, 0],
+            rot: [16, 0, -10],
+            radius: 0.72,
+            spin: '-t * 0.45',
+            samples: 56,
+            width: 0.018,
+            color: 0x66eeff,
+            coreColor: 0xffffff,
+            hue: 'fract(u - t * 0.14)',
+            colorMix: 0.35,
+            alpha: 0.36,
+            emissive: true
+          }
+        ]
+      })
+    })
     .script(prismwing.tiers[2])
 
   event.create(prismwing.ring, 'kubecurios:curio')

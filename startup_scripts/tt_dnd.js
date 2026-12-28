@@ -97,24 +97,24 @@
         var st = clientState()
         var rem = st ? clientRemTicks(st, 'portentRem', ctx.player()) : 0
         if (st && st.portentName && rem > 0) {
-          ctx.line(styled('今日预兆：' + st.portentName + '（d20 = ' + st.portentRoll + '）', st.portentColor || COLOR_GOLD, false))
-          ctx.line(styled('效果：' + st.portentDesc + (ctx.equipped() ? '' : '（未佩戴暂停）'), COLOR_INFO, false))
-          ctx.line(styled('剩余时长：' + fmtMinSec(rem), COLOR_LORE, false))
+          ctx.line(styled('今日预兆：' + st.portentName + '（' + st.portentRoll + ' 点）', st.portentColor || COLOR_GOLD, false))
+          ctx.line(styled(st.portentDesc + (ctx.equipped() ? '' : '（未戴暂停）'), COLOR_INFO, false))
+          ctx.line(styled('剩余：' + fmtMinSec(rem), COLOR_LORE, false))
         } else {
-          ctx.line(styled('在主世界床上连续躺满 3 秒后降下今日预兆', COLOR_INFO, false))
+          ctx.line(styled('在主世界床上躺 3 秒，抽取今日增益', COLOR_INFO, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('命运早在你睁眼前掷完了一轮，它只是好心让你提前看一眼点数。'))
+        ctx.line(lore('睡一觉，提前看看今天的运气。'))
         ctx.blank()
-        ctx.line(detail(COLOR_GOLD, '触发', '佩戴并在主世界床上躺满 3 秒掷 1d20，持续 1 游戏日（20 分钟）；每日（或满 20 分钟）限一次。'))
-        ctx.line(detail(COLOR_BAD, '1 狂澜', '攻击伤害 +15%，受到伤害 +15%。'))
-        ctx.line(detail(COLOR_CYAN, '2–6 壁垒', '受到伤害 -10%，攻击伤害 -5%。'))
-        ctx.line(detail(COLOR_CRIMSON, '7–11 锋刃', '攻击伤害 +10%，受到伤害 +5%。'))
-        ctx.line(detail(COLOR_GOOD, '12–15 疾风', '移动速度 +10%。'))
-        ctx.line(detail(COLOR_ARCANE, '16–19 庇护', '随机火焰/弹射物/爆炸/魔法/摔落其一受伤 -15%。'))
-        ctx.line(detail(COLOR_GOLD, '20 星辉', '攻 +8%、减伤 +8%、移速 +10%、幸运 +1。'))
-        ctx.line(detail(COLOR_HEAD, '保留', '摘下不洗掉已抽预兆，仅暂停生效。'))
+        ctx.line(detail(COLOR_GOLD, '触发', '主世界躺床 3 秒掷 1d20，持续 20 分钟（每日 1 次）'))
+        ctx.line(detail(COLOR_BAD, '1 狂澜', '攻击 +15%，受伤 +15%'))
+        ctx.line(detail(COLOR_CYAN, '2–6 壁垒', '受伤 -10%，攻击 -5%'))
+        ctx.line(detail(COLOR_CRIMSON, '7–11 锋刃', '攻击 +10%，受伤 +5%'))
+        ctx.line(detail(COLOR_GOOD, '12–15 疾风', '移速 +10%'))
+        ctx.line(detail(COLOR_ARCANE, '16–19 庇护', '随机一类伤害 -15%'))
+        ctx.line(detail(COLOR_GOLD, '20 星辉', '攻 +8% · 减伤 +8% · 移速 +10% · 幸运 +1'))
+        ctx.line(detail(COLOR_HEAD, '说明', '摘下只暂停效果，不清空点数'))
       })
       .onEquip(ctx => {
         var a = api()
@@ -132,8 +132,8 @@
       .maxStackSize(16)
       .displayName('圣契双匣')
       .texture('tt:item/warding_bond_box')
-      .tooltip(styled('右键启封：获得 2 件共享独立契约号的圣契同心链', COLOR_GOLD, false))
-      .tooltip(lore('启封前是一句未立的誓言，启封后便是两段拴在一起的命。'))
+      .tooltip(styled('右键打开：获得一对同号「圣契同心链」', COLOR_GOLD, false))
+      .tooltip(lore('把命拴在一起的誓言。'))
 
     // 02b. 圣契同心链（被动双生配对）
     event.create('tt:warding_bond', 'kubecurios:curio')
@@ -162,28 +162,28 @@
       .dynamicTooltip(ctx => {
         var code = ctx.getString('pair_code', '')
         if (code) {
-          ctx.line(styled('契约短码：#' + code, COLOR_GOLD, false))
+          ctx.line(styled('编号：#' + code, COLOR_GOLD, false))
         } else {
-          ctx.line(styled('契约短码：未绑定（请从圣契双匣启封获取）', COLOR_BAD, false))
+          ctx.line(styled('未绑定（请打开圣契双匣获取）', COLOR_BAD, false))
         }
         var st = clientState()
         if (ctx.equipped() && st && st.bondActive && (!st.bondCode || st.bondCode === code)) {
           var k = st.bondK || 0
-          ctx.line(styled('联结同伴：' + st.bondPartner + '（距离 ' + (st.bondDist || 0).toFixed(1) + ' 格）', COLOR_GOOD, false))
-          ctx.line(styled('当前加成：护甲/韧性 +' + (6 * k).toFixed(1) + ' · 全抗 ' + Math.round(60 * k) + '% · 伤害 +' + Math.round(10 * k) + '%', COLOR_INFO, false))
+          ctx.line(styled('已连：' + st.bondPartner + '（' + (st.bondDist || 0).toFixed(1) + ' 格）', COLOR_GOOD, false))
+          ctx.line(styled('护甲/韧性 +' + (6 * k).toFixed(1) + ' · 减伤 ' + Math.round(60 * k) + '% · 伤害 +' + Math.round(10 * k) + '%', COLOR_INFO, false))
         } else if (ctx.equipped() && st && st.bondConflict) {
-          ctx.line(styled('联结冲突：同维度超过 2 名玩家佩戴同号饰品', COLOR_BAD, false))
+          ctx.line(styled('冲突：超过 2 人戴了同号链', COLOR_BAD, false))
         } else {
-          ctx.line(styled('联结状态：未连接（需同维度队友 20 格内佩戴同码饰品）', COLOR_LORE, false))
+          ctx.line(styled('未连接（需队友 20 格内戴同号链）', COLOR_LORE, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('我分你一半盾牌，你也别想独自吞下那一整记重击。'))
+        ctx.line(lore('有福同享，有伤同扛。'))
         ctx.blank()
-        ctx.line(detail(COLOR_GOLD, '衰减', '≤10 格满额，10–20 格线性衰减，≥20 格断开；每人限 1 条联结。'))
-        ctx.line(detail(COLOR_GOOD, '满额', '盔甲 +6、韧性 +6、全伤抗性 +60%、攻击伤害 +10%。'))
-        ctx.line(detail(COLOR_WARN, '共担', '任一方实际掉血 H，另一方直接同步承受等额 H（无视护甲/不二次减伤）。'))
-        ctx.line(detail(COLOR_BAD, '连带', '20 格内一方真正死亡时，另一方承受 10 点穿甲伤害并虚弱 I 20 秒（可触发免死）。'))
+        ctx.line(detail(COLOR_GOLD, '距离', '10 格内满额，10~20 格衰减，20 格断开'))
+        ctx.line(detail(COLOR_GOOD, '满额', '护甲 +6 · 韧性 +6 · 全减伤 60% · 伤害 +10%'))
+        ctx.line(detail(COLOR_WARN, '共担', '一方掉血，另一方同步掉同等血量'))
+        ctx.line(detail(COLOR_BAD, '连带', '队友 20 格内死亡，受 10 穿甲伤 + 20s 虚弱'))
       })
       .onEquip(ctx => {
         var a = api()
@@ -220,20 +220,19 @@
         var st = clientState()
         var rem = (ctx.equipped() && st) ? clientRemTicks(st, 'concRem', ctx.player()) : 0
         if (rem > 0) {
-          ctx.line(styled('奥术专注生效中：剩余 ' + fmtSec(rem), COLOR_CYAN, false))
+          ctx.line(styled('专注中：' + fmtSec(rem), COLOR_CYAN, false))
         } else if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtMinSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtMinSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：开启 30 秒「奥术专注」', COLOR_CYAN, false))
+          ctx.line(styled('主动 [V]：30s 专注增益', COLOR_CYAN, false))
         }
-        wornHint(ctx, COLOR_CYAN)
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('镜面能映出最缜密的咒纹，却从来经不起一记结实的肘击。'))
+        ctx.line(lore('聚精会神时很强，但挨揍容易打断。'))
         ctx.blank()
-        ctx.line(detail(COLOR_CYAN, '增益', '全伤害 +25%、交互距离 +0.75、移动速度 +10%（持续 30 秒）。'))
-        ctx.line(detail(COLOR_WARN, '暗骰', '受有源非零伤害时：原伤 + 1d20 > 护甲 + 韧性（或 d20=20）立即打破专注。'))
-        ctx.line(detail(COLOR_HEAD, '冷却', '自然结束 30 秒；打破、摘下、净化或死亡中断 180 秒。'))
+        ctx.line(detail(COLOR_CYAN, '增益', '全伤害 +25% · 距离 +0.75 · 移速 +10%（30s）'))
+        ctx.line(detail(COLOR_WARN, '打断', '受伤时可能破专注（护甲韧性越高越稳）'))
+        ctx.line(detail(COLOR_HEAD, '冷却', '自然结束 30s；打断/摘下/净化/死亡 180s'))
       })
       .onUnequip(ctx => {
         var a = api()
@@ -275,23 +274,23 @@
         var mRem = (ctx.equipped() && st && st.markName) ? clientRemTicks(st, 'markRem', ctx.player()) : 0
         var wRem = (ctx.equipped() && st) ? clientRemTicks(st, 'markWinRem', ctx.player()) : 0
         if (mRem > 0) {
-          ctx.line(styled('当前猎物：' + st.markName + '（' + (st.markDist || 0).toFixed(1) + ' 格）', COLOR_CRIMSON, false))
-          ctx.line(styled('剩余追猎时间：' + fmtSec(mRem), COLOR_WARN, false))
+          ctx.line(styled('猎物：' + st.markName + '（' + (st.markDist || 0).toFixed(1) + ' 格）', COLOR_CRIMSON, false))
+          ctx.line(styled('剩余：' + fmtSec(mRem), COLOR_WARN, false))
         } else if (wRem > 0) {
-          ctx.line(styled('免费移印窗口：剩余 ' + fmtSec(wRem), COLOR_GOOD, false))
+          ctx.line(styled('免费换标：' + fmtSec(wRem), COLOR_GOOD, false))
         } else if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：锁定 32 格内视线敌对目标（60 秒）', COLOR_CRIMSON, false))
+          ctx.line(styled('主动 [V]：标记敌人 60s（32 格内）', COLOR_CRIMSON, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('一旦刻下印记，荒野里就只剩两件事：猎物倒下，或者你先力竭。'))
+        ctx.line(lore('盯上谁，就别放它跑了。'))
         ctx.blank()
-        ctx.line(detail(COLOR_CRIMSON, '猎印', '对标记目标伤害 +20%，对其他生物伤害 -15%；不可手动换标。'))
-        ctx.line(detail(COLOR_GOOD, '成功', '60 秒且 100 格内击杀目标（含队友补刀）开启 6 秒免费移印窗口。'))
-        ctx.line(detail(COLOR_BAD, '失败', '超时、超距 100 格、切维度或主动摘下，罚 180 秒虚弱 I。'))
-        ctx.line(detail(COLOR_HEAD, '冷却', '常规 30 秒；佩戴者死亡或目标自然刷没无惩罚清除。'))
+        ctx.line(detail(COLOR_CRIMSON, '标记', '打它 +20%，打别的 -15%（不可手换）'))
+        ctx.line(detail(COLOR_GOOD, '击杀', '60s 且 100 格内击杀，得 6s 免费换标'))
+        ctx.line(detail(COLOR_BAD, '失败', '超时/太远/切维度/摘下：180s 虚弱'))
+        ctx.line(detail(COLOR_HEAD, '冷却', '30s（死亡或目标消失不惩罚）'))
       })
       .onUnequip(ctx => {
         var a = api()
@@ -326,23 +325,23 @@
       .dynamicTooltip(ctx => {
         var st = clientState()
         var dice = (st && st.lyreInit) ? st.lyreDice : 4
-        ctx.line(styled('生命骰：' + dice + ' / 4', dice > 0 ? COLOR_GOOD : COLOR_BAD, false))
+        ctx.line(styled('充能：' + dice + ' / 4', dice > 0 ? COLOR_GOOD : COLOR_BAD, false))
         if (st && st.lyreInit && dice < 4) {
           var nextRem = clientRemTicks(st, 'lyreNextRem', ctx.player())
-          ctx.line(styled('下颗自然回充：' + fmtMinSec(nextRem), COLOR_LORE, false))
+          ctx.line(styled('下格回充：' + fmtMinSec(nextRem), COLOR_LORE, false))
         }
         if (ctx.onCooldown()) {
-          ctx.line(styled('弹奏间隔：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：消耗 1 颗骰子瞬发群体治疗', COLOR_GOOD, false))
+          ctx.line(styled('主动 [V]：消耗 1 格群奶', COLOR_GOOD, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('琴弦合不上伤口，但足够让倒下前的人再咬牙多站一回合。'))
+        ctx.line(lore('一曲提神，队友都能多撑一会儿。'))
         ctx.blank()
-        ctx.line(detail(COLOR_GOOD, '回复', '自身 1d8+4 生命；10 格内其他玩家 1d6+2 生命（纯回血）。'))
-        ctx.line(detail(COLOR_CYAN, '充能', '上限 4 颗（绑定玩家）；每 3 分钟回 1 颗，主世界躺床 3 秒（或睡醒）+2 颗。'))
-        ctx.line(detail(COLOR_HEAD, '间隔', '10 秒；自身与周围玩家均满血时不消耗也不进冷却。'))
+        ctx.line(detail(COLOR_GOOD, '治疗', '自己回 5~12 血，10 格队友回 3~8 血'))
+        ctx.line(detail(COLOR_CYAN, '充能', '上限 4；每 3 分钟 +1，躺床 3 秒 +2'))
+        ctx.line(detail(COLOR_HEAD, '说明', '冷却 10s；全员满血不消耗'))
       })
       .onEquip(ctx => {
         var a = api()
@@ -371,18 +370,18 @@
       }, 0xC77DFF)
       .dynamicTooltip(ctx => {
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：瞬发 24 格四元素混沌矢（2d8）', COLOR_ARCANE, false))
+          ctx.line(styled('主动 [V]：发射随机元素法矢', COLOR_ARCANE, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('施法者从不保证下一发是什么元素，也不对现场多出来的羊负责。'))
+        ctx.line(lore('谁也不知道下一发是什么属性。'))
         ctx.blank()
-        ctx.line(detail(COLOR_ARCANE, '混沌矢', '不穿墙命中非玩家造成 2d8（吃护甲），随机火/霜/雷/毒特效。'))
-        ctx.line(detail(COLOR_GOLD, '跳弹', '双 d8 同点时折射至 8 格内敌对生物，最多连锁 3 次。'))
-        ctx.line(detail(COLOR_WARN, '浪涌', '首发射中生物时 5% 触发安全狂野浪涌（5 选 1，不拆地形）。'))
-        ctx.line(detail(COLOR_HEAD, '冷却', '5 秒；空射折半为 2.5 秒且不判浪涌。'))
+        ctx.line(detail(COLOR_ARCANE, '法矢', '24 格，造成 2~16 伤害并附火/霜/雷/毒'))
+        ctx.line(detail(COLOR_GOLD, '弹射', '双骰同点时跳弹 8 格内敌人，最多 3 次'))
+        ctx.line(detail(COLOR_WARN, '彩蛋', '5% 触发随机安全效果（不拆地形）'))
+        ctx.line(detail(COLOR_HEAD, '冷却', '命中 5s，空射 2.5s'))
       })
       .script('tt:wild_magic_ring')
 
@@ -401,17 +400,17 @@
       }, 0xE879F9)
       .dynamicTooltip(ctx => {
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：吐槽 16 格内目标并嘲讽周围 12 格', 0xF0ABFC, false))
+          ctx.line(styled('主动 [V]：毒舌嘲讽前方目标', 0xF0ABFC, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('利剑只能伤到护甲以内，好台词能精准捅进自尊心最软的地方。'))
+        ctx.line(lore('伤害不高，但侮辱性极强。'))
         ctx.blank()
-        ctx.line(detail(0xF0ABFC, '主目标', '1d4 穿甲魔法伤害 + 10 秒虚弱 I 与缓慢 I。'))
-        ctx.line(detail(COLOR_WARN, '群嘲', '吸引自身周围 12 格敌对与中立生物仇恨（排除已驯服宠物）。'))
-        ctx.line(detail(COLOR_HEAD, '冷却', '12 秒；未命中有效目标不触发、不进冷却。'))
+        ctx.line(detail(0xF0ABFC, '目标', '16 格内：1~4 穿甲伤 + 10s 虚弱/缓慢'))
+        ctx.line(detail(COLOR_WARN, '嘲讽', '拉来 12 格内怪的仇恨（不拉宠物）'))
+        ctx.line(detail(COLOR_HEAD, '冷却', '12s（空放不进冷却）'))
       })
       .script('tt:vicious_mockery_plume')
 
@@ -441,19 +440,19 @@
         var st = clientState()
         var rem = (ctx.equipped() && st) ? clientRemTicks(st, 'anchorRem', ctx.player()) : 0
         if (rem > 0) {
-          ctx.line(styled('空间锚定中：剩余 ' + fmtSec(rem) + '（再按 V 或潜行解除）', 0xE2B35A, false))
+          ctx.line(styled('定身中：' + fmtSec(rem) + '（再按 V 或潜行解除）', 0xE2B35A, false))
         } else if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtMinSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtMinSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：原地锚定自身（最长 8 秒，空中可用）', 0xE2B35A, false))
+          ctx.line(styled('主动 [V]：原地锁身 8s（空中可用）', 0xE2B35A, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('扣上的那一刻，不是你抓住了空气，而是世界暂时不敢推动你。'))
+        ctx.line(lore('一动不动，稳如磐石。'))
         ctx.blank()
-        ctx.line(detail(COLOR_GOLD, '锚定', '无法位移，击退抗性 +100%、盔甲 +4、攻击伤害 -20%。'))
-        ctx.line(detail(COLOR_GOOD, '安全', '允许转视角、攻击与放方块；解除时清空摔落距离（骑乘禁触发）。'))
-        ctx.line(detail(COLOR_HEAD, '冷却', '手动/潜行/到期 60 秒；单次实掉血 > 40% 最大生命、摘下或死亡 120 秒。'))
+        ctx.line(detail(COLOR_GOLD, '效果', '无法移动 · 免击退 · 护甲 +4 · 攻击 -20%'))
+        ctx.line(detail(COLOR_GOOD, '说明', '可转视角/攻击/放方块；结束免摔伤'))
+        ctx.line(detail(COLOR_HEAD, '冷却', '正常 60s；掉血 >40%/摘下/死亡 120s'))
       })
       .onUnequip(ctx => {
         var a = api()
@@ -489,32 +488,32 @@
         var bitten = ctx.getBoolean('bitten', false)
         var fed = ctx.getInt('fed_ticks', 0)
         if (bitten) {
-          ctx.line(styled('状态：饥饿咬人中（主/副手持金粒按 V 投喂）', COLOR_BAD, false))
-          ctx.line(styled('当前幸运：-1.0 · 方块交互距离 +1', COLOR_WARN, false))
+          ctx.line(styled('咬人中！持金粒按 V 投喂', COLOR_BAD, false))
+          ctx.line(styled('幸运 -1.0 · 触及 +1', COLOR_WARN, false))
         } else if (hungry) {
-          ctx.line(styled('状态：饥饿（主/副手持金粒按 V 投喂）', COLOR_WARN, false))
-          ctx.line(styled('当前幸运：+1.5 · 方块交互距离 +1', COLOR_INFO, false))
+          ctx.line(styled('饿了（持金粒按 V 投喂）', COLOR_WARN, false))
+          ctx.line(styled('幸运 +1.5 · 触及 +1', COLOR_INFO, false))
         } else if (fed > 0) {
-          ctx.line(styled('状态：饱足愉快（剩余 ' + fmtMinSec(fed) + '）', COLOR_GOLD, false))
-          ctx.line(styled('当前幸运：+2.5 · 方块交互距离 +1', COLOR_GOOD, false))
+          ctx.line(styled('饱足：' + fmtMinSec(fed), COLOR_GOLD, false))
+          ctx.line(styled('幸运 +2.5 · 触及 +1', COLOR_GOOD, false))
         } else {
           var nextHunger = Math.max(0, 6000 - ctx.getInt('hunger_ticks', 0))
-          ctx.line(styled('状态：安静打盹（约 ' + fmtMinSec(nextHunger) + ' 后发饿）', COLOR_INFO, false))
-          ctx.line(styled('当前幸运：+1.5 · 方块交互距离 +1', COLOR_GOOD, false))
+          ctx.line(styled('打盹中（' + fmtMinSec(nextHunger) + ' 后饿）', COLOR_INFO, false))
+          ctx.line(styled('幸运 +1.5 · 触及 +1', COLOR_GOOD, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
         if (!ctx.getBoolean('revealed', false)) {
-          ctx.line(lore('金纹已被历任收藏家摩挲得温润发亮，戴上它，连箱锁似乎都松了几分。'))
+          ctx.line(lore('戴上它，连箱锁都仿佛松了几分。'))
           ctx.blank()
-          ctx.line(detail(COLOR_GOLD, '寻宝', '佩戴提供幸运 +1.5 与方块交互距离 +1。'))
+          ctx.line(detail(COLOR_GOLD, '寻宝', '幸运 +1.5 · 方块触及 +1'))
           return
         }
-        ctx.line(lore('好消息是它不挑食，坏消息是忘了投喂金粒时，它觉得你的手腕也不错。'))
+        ctx.line(lore('不喂金粒，它就啃你手腕。'))
         ctx.blank()
-        ctx.line(detail(COLOR_GOLD, '喂食', '每佩戴 5 分钟进入饥饿态；手持金粒按 V 投喂，得 2 分钟急迫 I 与总幸运 +2.5。'))
-        ctx.line(detail(COLOR_WARN, '催咬', '饥饿 60 秒未喂会轻咬 1 点非致命伤害并把总幸运压至 -1（不吞物品）。'))
-        ctx.line(detail(COLOR_HEAD, '摘下', '显形后摘下抗议轻咬 2 点非致命伤害；所有计时仅佩戴期间推进。'))
+        ctx.line(detail(COLOR_GOLD, '喂食', '每 5 分钟饿一次；持金粒按 V 喂得 2 分钟急迫 I + 幸运 +2.5'))
+        ctx.line(detail(COLOR_WARN, '饥饿', '60s 不喂扣 1 血（不致死），幸运降至 -1'))
+        ctx.line(detail(COLOR_HEAD, '摘下', '显形后摘下扣 2 血（不致死）'))
       })
       .onEquip(ctx => {
         var a = api()
@@ -537,18 +536,18 @@
       .slotGlow(0xC81E1E, 'ready')
       .dynamicTooltip(ctx => {
         if (ctx.onCooldown()) {
-          ctx.line(styled('冷却中：' + fmtMinSec(ctx.cooldownTicks()), COLOR_WARN, false))
+          ctx.line(styled('冷却：' + fmtMinSec(ctx.cooldownTicks()), COLOR_WARN, false))
         } else {
-          ctx.line(styled('主动 [V]：激发「血怒狂暴」（上限 25 秒）', COLOR_CRIMSON, false))
+          ctx.line(styled('主动 [V]：进入血怒（最长 25s）', COLOR_CRIMSON, false))
         }
       })
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
-        ctx.line(lore('打完架连镐子都拎不动，但打的时候确实解气。'))
+        ctx.line(lore('越打越上头，打完腿发软。'))
         ctx.blank()
-        ctx.line(detail(COLOR_CRIMSON, '狂暴', '直接近战 +45%、有源物理减伤 25%、击退抗性 +50%。'))
-        ctx.line(detail(COLOR_WARN, '鲁莽', '受到魔法与弹射物伤害 +25%。'))
-        ctx.line(detail(COLOR_HEAD, '续怒', '初始保底 6 秒，命中非玩家或受有源非零伤刷新至 4 秒，封顶 25 秒。'))
-        ctx.line(detail(COLOR_BAD, '力竭', '结束/摘下/净化后 10 秒缓慢 I、挖掘疲劳 I、虚弱 I（死亡免罚），冷却 120 秒。'))
+        ctx.line(detail(COLOR_CRIMSON, '狂暴', '近战 +45% · 物理减伤 25% · 抗击退 +50%'))
+        ctx.line(detail(COLOR_WARN, '代价', '受魔法与箭矢伤害 +25%'))
+        ctx.line(detail(COLOR_HEAD, '续怒', '初始 6s，打怪或挨打续到 4s，最长 25s'))
+        ctx.line(detail(COLOR_BAD, '力竭', '结束 10s 缓慢/疲劳/虚弱，冷却 120s'))
       })
       .onUnequip(ctx => {
         var a = api()

@@ -30,8 +30,8 @@ const SHOW_FORM_MESSAGE = true
 
 const WEAPON_JIAN = 'naic:jujian_wanman'  // 明态：巨剪「缀」·圆满
 const WEAPON_LIAN = 'naic:shouqi_wanman'  // 暗态：镰刀「收讫」·圆满
-const JIAN_EXTRA_DAMAGE = 20        // 剪刀附加：20 点魔法
-const LIAN_EXTRA_DAMAGE = 12        // 镰刀附加：12 点虚空（有玩家归属）
+const JIAN_EXTRA_DAMAGE = 12        // 剪刀附加：12 点魔法
+const LIAN_EXTRA_DAMAGE = 14        // 镰刀附加：14 点虚空（有玩家归属）
 const SWEEP_RADIUS = 3.0
 const SWEEP_RATIO = 0.45
 const SWEEP_COOLDOWN_TICKS = 8
@@ -482,13 +482,14 @@ CurioScripts.define('naic:yunjuxian_wanman', {
     if (!(hpWant > 1)) hpWant = 1
     hpWant = Math.min(hpWant, p.getMaxHealth())
 
-    // 1.3.7：副作用进成功回调
+    // 1.3.7：副作用进成功回调（使用局部变量 s，避免多人同 tick 覆写 W.d_s）
     return CurioEffects.preventDeath(hpWant, after => {
       var target = after.entity()
       if (!target) return
-      W.d_s.cd = SAVE_COOLDOWN_TICKS
-      W.d_s.fixed = 'naic'
-      W.d_s.dark = DARK_TICKS_TO_SWITCH
+      var s = st(target)
+      s.cd = SAVE_COOLDOWN_TICKS
+      s.fixed = 'naic'
+      s.dark = DARK_TICKS_TO_SWITCH
       say(target, '真是不小心啊，笨蛋', 0xAA0000)
       target.invulnerableTime = 20
     })

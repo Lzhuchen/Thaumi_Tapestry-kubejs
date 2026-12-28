@@ -25,8 +25,8 @@
   var $MobEffects = Java.loadClass('net.minecraft.world.effect.MobEffects')
 
   var ID = 'naic:dead_tome'
-  // 免死走 KubeCurios 1.3.7 的统一优先级：手册 20，比双生低，比怀表高。
-  var COOLDOWN = 90 * 20
+  // 免死走 KubeCurios 1.3.7 的统一优先级：手册 20，比双生低，比怀表（-30）高。
+  var COOLDOWN = 150 * 20
   var FEIGN_TICKS = 10 * 20
   var REGEN_INTERVAL = 40
   var REGEN_HEAL = 2
@@ -100,13 +100,22 @@
   var OUT_OF_WORLD = $RK.create($Registries.DAMAGE_TYPE, $Identifier.parse('minecraft:out_of_world'))
   var STARVE = $RK.create($Registries.DAMAGE_TYPE, $Identifier.parse('minecraft:starve'))
 
-  // 这四类能穿透假死：爆炸（标签）、岩浆、虚空、饥饿分解
+  // 这三类能穿透已激活的假死：爆炸（标签）、岩浆、虚空
+  // 饥饿（minecraft:starve）仅禁止“触发”假死（见 onFatalDamage），避免假死抵债清零饱食度后 10 秒内被原版饿死
   function fatalSource(src) {
     try {
       if (src.is($DTags.IS_EXPLOSION)) return true
-      return src.is(LAVA) || src.is(OUT_OF_WORLD) || src.is(STARVE)
+      return src.is(LAVA) || src.is(OUT_OF_WORLD)
     } catch (e) {
       console.warn('[naic_tome] fatalSource 判定失败：' + e)
+      return false
+    }
+  }
+
+  function isStarveSource(src) {
+    try {
+      return src.is(STARVE)
+    } catch (e) {
       return false
     }
   }
@@ -131,7 +140,7 @@
     var lore = new $List()
     lore.add($Comp.literal('你把它背在身上，会感觉那些东西也爬到你的身上。').withColor(0xb9b3ce))
     lore.add($Comp.literal('常态：每 2 秒回复 1 颗心，吃饱和与饱食度。').withColor(0xb9b3ce))
-    lore.add($Comp.literal('濒死：锁 1 点生命 10 秒，免常规伤害；怕岩浆、爆炸、虚空。').withColor(0xb9b3ce))
+    lore.add($Comp.literal('濒死：锁 1 点生命 10 秒，免常规伤害；怕岩浆、爆炸、虚空、饥饿。').withColor(0xb9b3ce))
     lore.add($Comp.literal('欠账按饱和、饱食、最大生命抵扣，只有重生才归还。').withColor(0xb9b3ce))
 
     event.create(ID, 'kubecurios:curio')
@@ -140,7 +149,7 @@
       .texture('minecraft:item/book')
       .component($Dc.RARITY, $Rarity.RARE)
       .component($Dc.LORE, new $Lore(lore))
-      // 统一免死：优先级 20（双生 30 > 手册 20 > 鳞片 10 > 怀表 5），冷却与假死冷却一致
+      // 统一免死：优先级 20（双生 30 > 手册 20 > 鳞片 10 > 怀表 -30），冷却与假死冷却一致
       .fatalDamagePriority(20)
       .fatalDamageCooldown(COOLDOWN)
       .script(ID)
@@ -161,10 +170,10 @@
 
       if (feignUntil > nowMs) {
         if (fatalSource(src)) {
-          dbg('假死中遇到岩浆/爆炸/虚空/饥饿，放行致死')
+          dbg('假死中遇到岩浆/爆炸/虚空，放行致死')
           return undefined
         }
-        dbg('假死中，常规伤害归零')
+        dbg('假死中，常规伤害（含饥饿）归零')
         return CurioEffects.multiplyDamage(0)
       }
 
@@ -185,6 +194,8 @@
       var p = ctx.entity()
       if (!p) return null
       var src = ctx.damageSource()
+      // 必死伤害（naic:clock_stop / stack_overflow / null_dereference 等）严禁转为假死
+      if (src != null && src.is($DTags.BYPASSES_INVULNERABILITY)) return null
 
       // 读取并立即消费暂存的致死伤害，避免跨 tick 读到过期小额伤害
       var hasCtxDmg = false
@@ -209,7 +220,7 @@
         p.persistentData.putLong(KEY_LAST_DMG_TICK, -1)
       } catch (eClr) {}
 
-      if (fatalSource(src)) {
+      if (fatalSource(src) || isStarveSource(src)) {
         return null
       }
 

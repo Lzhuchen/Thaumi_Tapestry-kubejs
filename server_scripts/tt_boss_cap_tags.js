@@ -3,12 +3,13 @@
   ServerEvents.tags('item', function (event) {
     // 完全破限：无视单次上限与伤害额度限制
     event.add('tt:boss_cap_bypass', [
-      'prismwing:frost_rainbow_bow_t2',
       'prismwing:frost_rainbow_bow_t3'
     ])
 
-    // 准破限：单次上限与每秒恢复额度均提升 50%（预留）
+    // 准破限：单次上限与每秒恢复额度均提升 50%
     event.add('tt:boss_cap_relaxed', [
+      'prismwing:frost_rainbow_bow_t2',
+      'thaumaturgetinker:ichor_sword_gem'
     ])
   })
 

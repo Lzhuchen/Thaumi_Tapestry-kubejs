@@ -118,7 +118,7 @@
       radiant: 8,
       manaCost: 0,
       velocity: 3.8,
-      gravityMult: 0.4,
+      gravityMult: 0,
       ctrlCd: 160,
       blindTicks: 40,
       slowTicks: 60,
@@ -140,6 +140,7 @@
       manaCost: 150,
       velocity: 4.8,
       gravityMult: 0.15,
+      maxRange: 64.0,
       ctrlCd: 120,
       blindTicks: 50,
       slowTicks: 70,
@@ -185,6 +186,7 @@
   var FROST_EROSION = new Map()    // targetUuid -> expireServerTick
   var OVERLOAD_READY = new Map()   // playerUuid -> readyWorldTick
   var WING_ACTIVE = new Map()      // playerUuid -> { activatedAt, lastSustain }
+  var T2_CHARGE_ACTIVE = new Map() // playerUuid -> { level, lastVfxRenew }
   var RAINBOW_MARKS = new Map()    // playerUuid -> { target, level, until }
   var OVERLOAD_BARRAGES = []       // 十阵齐射状态数组
   var CURVE_RIBBONS = []           // 过载命中后的优雅曲线穿刺光带数组
@@ -730,14 +732,15 @@
     var handSlot = hand === $InteractionHand.OFF_HAND ? $EquipmentSlot.OFFHAND : $EquipmentSlot.MAINHAND
     var consumeAmmo = false
 
+    var isPlainArrow = !ammoStack.isEmpty() && itemIdOf(ammoStack) === 'minecraft:arrow'
     if (tier === 1) {
       if (!creative && ammoStack.isEmpty()) return false
-      consumeAmmo = !creative && !(ammoStack.is($Items.ARROW) && infLevel > 0)
+      consumeAmmo = !creative && !(isPlainArrow && infLevel > 0)
     } else if (tier === 2) {
       if (spendMana(stack, player, cfg.manaCost)) {
         manaArrow = true
       } else if (creative || !ammoStack.isEmpty()) {
-        consumeAmmo = !creative && !(ammoStack.is($Items.ARROW) && infLevel > 0)
+        consumeAmmo = !creative && !(isPlainArrow && infLevel > 0)
         sendActionBar(player, '魔力不足（需 ' + cfg.manaCost + ' Mana），已消耗普通箭矢', 0xFBBF24)
       } else {
         sendActionBar(player, '魔力不足且无箭矢', 0xF87171)
@@ -764,7 +767,7 @@
     // 基础伤置极小值，实际穿刺伤由 LivingIncomingDamageEvent 精准接管
     arrow.setBaseDamage(0.01)
     if (q >= 0.999) arrow.setCritArrow(true)
-    if (manaArrow || creative || (ammoStack.is($Items.ARROW) && infLevel > 0)) {
+    if (manaArrow || creative || (isPlainArrow && infLevel > 0)) {
       arrow.pickup = $AbstractArrowPickup.CREATIVE_ONLY
     }
     if (consumeAmmo && !ammoStack.isEmpty()) {
@@ -801,8 +804,457 @@
     playSound(level, eye, $Sounds.ARROW_SHOOT, 1.0, 1.0 / (level.getRandom().nextFloat() * 0.4 + 1.2) + q * 0.5)
     if (tier >= 2 && manaArrow) {
       playSound(level, eye, $Sounds.AMETHYST_BLOCK_CHIME, 0.55, 1.35 + tier * 0.1)
+      if (tier === 2 && q >= 0.85) {
+        var look = player.getLookAngle().normalize()
+        spawnT2ShotVfx(level, eye.add(look.scale(0.65)).add(0, -0.1, 0), look)
+      }
     }
     return true
+  }
+
+  function spawnT2ShotVfx(level, muzzle, look) {
+    try {
+      CuriosVfx.geometry(level, muzzle, {
+        duration: 10,
+        fadeIn: 1,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'ring',
+            rot: rotForNormal(look),
+            radius: 0.62,
+            spin: 't * 3.2',
+            samples: 36,
+            width: 0.042,
+            color: 0x8adfff,
+            coreColor: 0xffffff,
+            scaleExpr: 'lerp(0.35, 1.15, smoothstep(0, 0.35, p))',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eT2Muz) { }
+  }
+
+  function spawnT2HitVfx(level, target) {
+    try {
+      var pos = target.position().add(0, target.getBbHeight() * 0.5, 0)
+      CuriosVfx.shockwave(level, pos, {
+        follow: false,
+        radius: 1.45,
+        rings: 1,
+        width: 0.05,
+        duration: 10,
+        fadeIn: 1,
+        fadeOut: 7,
+        color: 0x8adfff,
+        coreColor: 0xffffff
+      })
+    } catch (eT2Hit) { }
+  }
+
+  function rotForNormal(dir) {
+    var len = Math.sqrt(dir.x() * dir.x() + dir.y() * dir.y() + dir.z() * dir.z())
+    if (len < 1e-5) return [0, 0, 90]
+    var dx = dir.x() / len
+    var dy = Math.max(-1.0, Math.min(1.0, dir.y() / len))
+    var dz = dir.z() / len
+    var rz = Math.acos(dy) * 180.0 / Math.PI
+    var horiz = Math.sqrt(dx * dx + dz * dz)
+    var ry = horiz < 1e-4 ? 0.0 : Math.atan2(dz, -dx) * 180.0 / Math.PI
+    return [0.0, ry, rz]
+  }
+
+  function overloadVfxId(uid) {
+    return 'pw_bow_oc_' + uid
+  }
+
+  function spawnOverloadChargeVfx(player) {
+    var level = player.level
+    var uid = String(player.getUuid())
+    try {
+      CuriosVfx.shockwave(level, player, {
+        yOffset: 1.0,
+        follow: false,
+        radius: 4.5,
+        rings: 2,
+        width: 0.11,
+        duration: 18,
+        fadeIn: 1,
+        fadeOut: 10,
+        color: 0x4de6ff,
+        coreColor: 0xffffff
+      })
+      CuriosVfx.geometry(level, player, {
+        id: overloadVfxId(uid),
+        yOffset: 1.15,
+        follow: true,
+        duration: 240,
+        fadeIn: 5,
+        fadeOut: 8,
+        layers: [
+          {
+            type: 'orbit_trail',
+            count: 7,
+            exposure: 0.95,
+            samples: 48,
+            angle: 't * 3.1 + i * tau / count',
+            radius: '1.15 + 0.1 * sin(t * 4.5 + i)',
+            tiltX: 0.42,
+            tiltZ: -0.25,
+            width: 0.048,
+            color: 0x80f0ff,
+            coreColor: 0xffffff,
+            hue: 'fract(t * 0.55 + i / count)',
+            colorMix: 0.25,
+            emissive: true
+          },
+          {
+            type: 'ring',
+            rot: [20, 0, 0],
+            radius: 1.32,
+            spin: 't * 2.1',
+            samples: 64,
+            width: 0.045,
+            color: 0x4de6ff,
+            coreColor: 0xffffff,
+            hue: 'fract(u + t * 0.65)',
+            colorMix: 0.28,
+            alphaExpr: '0.68 + 0.22 * sin(t * 6.0)',
+            emissive: true
+          },
+          {
+            type: 'star',
+            rot: [-20, 0, 0],
+            points: 7,
+            step: 2,
+            radius: 1.12,
+            spin: '-t * 2.5',
+            width: 0.036,
+            color: 0xb84dff,
+            coreColor: 0xffffff,
+            hue: 'fract(u - t * 0.65 + 0.4)',
+            colorMix: 0.30,
+            alphaExpr: '0.62 + 0.2 * sin(t * 5.0)',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eOcVfx) { }
+  }
+
+  function removeOverloadChargeVfx(level, uid) {
+    if (level == null || !uid) return
+    try { CuriosVfx.remove(level, overloadVfxId(uid)) } catch (eRm) { }
+  }
+
+  function t2ChargeVfxId(uid) {
+    return 'pw_bow_t2_' + uid
+  }
+
+  function spawnT2ChargeVfx(player, withPulse) {
+    var level = player.level
+    var uid = String(player.getUuid())
+    try {
+      if (withPulse) {
+        CuriosVfx.shockwave(level, player, {
+          yOffset: 1.0,
+          follow: false,
+          radius: 2.2,
+          rings: 1,
+          width: 0.06,
+          duration: 12,
+          fadeIn: 1,
+          fadeOut: 8,
+          color: 0x8adfff,
+          coreColor: 0xffffff
+        })
+      }
+      CuriosVfx.geometry(level, player, {
+        id: t2ChargeVfxId(uid),
+        yOffset: 1.15,
+        follow: true,
+        duration: 240,
+        fadeIn: 4,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'ring',
+            rot: [18, 0, -10],
+            radius: 1.02,
+            spin: 't * 1.6',
+            samples: 40,
+            width: 0.026,
+            color: 0x8adfff,
+            coreColor: 0xffffff,
+            alphaExpr: '0.52 + 0.16 * sin(t * 4.5)',
+            emissive: true
+          },
+          {
+            type: 'orbit_trail',
+            count: 2,
+            exposure: 0.6,
+            samples: 24,
+            angle: 't * 2.2 + i * tau / count',
+            radius: '0.96',
+            tiltX: 0.30,
+            tiltZ: -0.18,
+            width: 0.024,
+            color: 0xb8f0ff,
+            coreColor: 0xffffff,
+            alpha: 0.58,
+            emissive: true
+          }
+        ]
+      })
+    } catch (eT2ChVfx) { }
+  }
+
+  function removeT2ChargeVfx(level, uid) {
+    if (level == null || !uid) return
+    try { CuriosVfx.remove(level, t2ChargeVfxId(uid)) } catch (eT2Rm) { }
+  }
+
+  function spawnBowMuzzleVfx(level, muzzle, look, isOverload) {
+    try {
+      var rot = rotForNormal(look)
+      if (isOverload) {
+        CuriosVfx.geometry(level, muzzle, {
+          duration: 24,
+          fadeIn: 1,
+          fadeOut: 12,
+          layers: [
+            {
+              type: 'ring',
+              rot: rot,
+              radius: 2.15,
+              spin: 't * 4.5',
+              samples: 64,
+              width: 0.12,
+              color: 0x80f0ff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 0.9)',
+              colorMix: 0.25,
+              scaleExpr: 'lerp(0.22, 1.35, smoothstep(0, 0.28, p))',
+              emissive: true
+            },
+            {
+              type: 'star',
+              rot: rot,
+              points: 7,
+              step: 3,
+              radius: 1.85,
+              spin: '-t * 5.2',
+              width: 0.095,
+              color: 0xb84dff,
+              coreColor: 0xffffff,
+              hue: 'fract(u - t * 1.1 + 0.5)',
+              colorMix: 0.30,
+              scaleExpr: 'lerp(0.18, 1.25, smoothstep(0, 0.32, p))',
+              emissive: true
+            },
+            {
+              type: 'ring',
+              rot: rot,
+              offset: [look.x() * 0.85, look.y() * 0.85, look.z() * 0.85],
+              radius: 1.2,
+              spin: 't * 6.0',
+              samples: 48,
+              width: 0.08,
+              color: 0xffffff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 1.3 + 0.25)',
+              colorMix: 0.38,
+              scaleExpr: 'lerp(0.15, 1.1, smoothstep(0, 0.25, p))',
+              emissive: true
+            }
+          ]
+        })
+      } else {
+        CuriosVfx.geometry(level, muzzle, {
+          duration: 14,
+          fadeIn: 1,
+          fadeOut: 9,
+          layers: [
+            {
+              type: 'ring',
+              rot: rot,
+              radius: 0.95,
+              spin: 't * 4.0',
+              samples: 48,
+              width: 0.07,
+              color: 0x4de6ff,
+              coreColor: 0xffffff,
+              scaleExpr: 'lerp(0.3, 1.25, smoothstep(0, 0.35, p))',
+              emissive: true
+            },
+            {
+              type: 'star',
+              rot: rot,
+              points: 6,
+              step: 2,
+              radius: 0.72,
+              spin: '-t * 4.5',
+              width: 0.05,
+              color: 0xb8f5ff,
+              coreColor: 0xffffff,
+              scaleExpr: 'lerp(0.2, 1.15, smoothstep(0, 0.35, p))',
+              emissive: true
+            }
+          ]
+        })
+      }
+    } catch (eMuz) { }
+  }
+
+  function spawnOverloadImpactVfx(level, pos) {
+    try {
+      CuriosVfx.shockwave(level, pos, {
+        radius: 7.5,
+        rings: 3,
+        width: 0.20,
+        duration: 26,
+        fadeIn: 1,
+        fadeOut: 14,
+        color: 0x66eeff,
+        coreColor: 0xffffff
+      })
+      CuriosVfx.shieldDome(level, pos, {
+        kind: 'sphere',
+        radiusExpr: 'lerp(0.6, 5.5, smoothstep(0, 1, p))',
+        rings: 10,
+        segments: 20,
+        fillAlpha: 0.14,
+        wireframe: true,
+        duration: 20,
+        fadeIn: 1,
+        fadeOut: 12,
+        color: 0x7ceeff,
+        coreColor: 0xffffff
+      })
+    } catch (eImp) { }
+  }
+
+  function spawnBarrageNodeVfx(level, pos, aimPos, color) {
+    try {
+      var dir = aimPos.subtract(pos)
+      var rot = rotForNormal(dir)
+      CuriosVfx.geometry(level, pos, {
+        duration: 18,
+        fadeIn: 3,
+        fadeOut: 7,
+        layers: [
+          {
+            type: 'ring',
+            rot: rot,
+            radius: 1.05,
+            spin: 't * 3.8',
+            samples: 48,
+            width: 0.075,
+            color: color,
+            coreColor: 0xffffff,
+            colorMix: 0.22,
+            scaleExpr: 'lerp(0.2, 1.15, smoothstep(0, 0.38, p)) * (1.0 - 0.75 * smoothstep(0.72, 1.0, p))',
+            emissive: true
+          },
+          {
+            type: 'star',
+            rot: rot,
+            points: 6,
+            step: 2,
+            radius: 0.88,
+            spin: '-t * 4.2',
+            width: 0.055,
+            color: color,
+            coreColor: 0xffffff,
+            colorMix: 0.32,
+            scaleExpr: 'lerp(0.15, 1.05, smoothstep(0, 0.38, p)) * (1.0 - 0.75 * smoothstep(0.72, 1.0, p))',
+            emissive: true
+          }
+        ]
+      })
+    } catch (eNodeVfx) { }
+  }
+
+  function spawnOverloadPathCircles(level, muzzle, beamEnd, look) {
+    try {
+      var delta = beamEnd.subtract(muzzle)
+      var len = delta.length()
+      if (len < 6.0) return
+      var dir = safeNormalize(delta, safeNormalize(look, new $Vec3(0, 0, 1)))
+      var rot = rotForNormal(dir)
+      var fracs = [0.25, 0.50, 0.75]
+      var idx
+      var d
+      var pos
+      var phase
+      var starPts
+      var starStep
+      var radiusBase
+      for (idx = 0; idx < fracs.length; idx++) {
+        d = len * fracs[idx]
+        if (d < 2.5 || d > len - 1.5) continue
+        pos = muzzle.add(dir.scale(d))
+        phase = (idx * 0.25).toFixed(2)
+        if (idx === 0) {
+          starPts = 7; starStep = 3; radiusBase = 2.05
+        } else if (idx === 1) {
+          starPts = 12; starStep = 5; radiusBase = 1.75
+        } else {
+          starPts = 6; starStep = 2; radiusBase = 2.30
+        }
+        CuriosVfx.geometry(level, pos, {
+          duration: 28 + idx * 2,
+          fadeIn: 2,
+          fadeOut: 14,
+          layers: [
+            {
+              type: 'ring',
+              rot: rot,
+              radius: radiusBase,
+              spin: (idx % 2 === 0 ? 't * 3.4' : '-t * 3.4'),
+              samples: 64,
+              width: 0.105,
+              color: 0x80f0ff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 0.85 + ' + phase + ')',
+              colorMix: 0.26,
+              scaleExpr: 'lerp(0.18, 1.32, smoothstep(0, 0.24, p))',
+              emissive: true
+            },
+            {
+              type: 'star',
+              rot: rot,
+              points: starPts,
+              step: starStep,
+              radius: radiusBase * 0.86,
+              spin: (idx % 2 === 0 ? '-t * 4.2' : 't * 4.2'),
+              width: 0.08,
+              color: 0xb84dff,
+              coreColor: 0xffffff,
+              hue: 'fract(u - t * 0.95 + ' + phase + ' + 0.35)',
+              colorMix: 0.30,
+              scaleExpr: 'lerp(0.14, 1.24, smoothstep(0, 0.26, p))',
+              emissive: true
+            },
+            {
+              type: 'ring',
+              rot: rot,
+              radius: radiusBase * 0.56,
+              spin: (idx % 2 === 0 ? 't * 5.2' : '-t * 5.2'),
+              samples: 48,
+              width: 0.06,
+              color: 0xffffff,
+              coreColor: 0xffffff,
+              hue: 'fract(u + t * 1.15 + ' + phase + ' + 0.6)',
+              colorMix: 0.38,
+              scaleExpr: 'lerp(0.12, 1.12, smoothstep(0, 0.22, p))',
+              emissive: true
+            }
+          ]
+        })
+      }
+    } catch (ePath) { }
   }
 
   // ---- T3 满蓄力即时射线 & 虹耀过载 ----
@@ -1083,9 +1535,12 @@
       try {
         spawnOverloadRainbowRay(level, muzzle, beamEnd, look)
         spawnRayRings(level, muzzle, beamEnd, look)
+        spawnBowMuzzleVfx(level, muzzle, look, true)
+        spawnOverloadPathCircles(level, muzzle, beamEnd, look)
       } catch (eB1) { }
     } else {
       try {
+        spawnBowMuzzleVfx(level, muzzle, look, false)
         CuriosUtils.spawnBeam(level, muzzle, beamEnd, 0xE6FFFF, 0.16, 16, {
           coreColor: 0xFFFFFF,
           fadeInTicks: 1,
@@ -1180,19 +1635,160 @@
     }
 
     if (isOverload) {
+      removeOverloadChargeVfx(level, String(player.getUuid()))
       spawnOverloadRecoilRainbow(level, muzzle, look)
       broadcastCameraShake(level, player.position(), 18.0, 9, 2.0)
       if (firstHitTarget != null) {
+        spawnOverloadImpactVfx(level, firstHitEntry.hitPos)
         broadcastCameraShake(level, firstHitEntry.hitPos, 24.0, 9, 2.2)
         if (!firstIsCrystal) {
           startOverloadBarrage(player, level, firstHitTarget, firstHalfMult * powerMult)
         }
         startCurveRibbon(player, level, beamEnd, look, hitIdSet, firstHalfMult * powerMult)
       } else if (blockClip != null && blockClip.getType() !== $HitType.MISS) {
+        spawnOverloadImpactVfx(level, blockEnd)
         broadcastCameraShake(level, blockEnd, 24.0, 8, 1.1)
         level.sendParticles($ParticleTypes.SNOWFLAKE, blockEnd.x(), blockEnd.y(), blockEnd.z(), 24, 0.5, 0.5, 0.5, 0.08)
       }
     }
+    return true
+  }
+
+  // ---- T2 满蓄力穿透射线（淡冰蓝克制视效，保留满数值与饰品加成） ----
+
+  function fireT2Ray(cfg, player, level, stack, hand, useTicks, effectiveFullDraw) {
+    var serverTick = getServerTick(level)
+    var handSlot = hand === $InteractionHand.OFF_HAND ? $EquipmentSlot.OFFHAND : $EquipmentSlot.MAINHAND
+    var allowElemental = false
+
+    if (spendMana(stack, player, cfg.manaCost)) {
+      allowElemental = true
+    } else {
+      allowElemental = false
+      sendActionBar(player, '魔力不足（需 ' + cfg.manaCost + ' Mana），仅触发穿刺段', 0xFBBF24)
+      if (!player.hasInfiniteMaterials()) {
+        try { stack.hurtAndBreak(1, player, handSlot) } catch (eHurt) { }
+      }
+    }
+
+    var eye = player.getEyePosition()
+    var look = player.getLookAngle().normalize()
+    var maxEnd = eye.add(look.scale(cfg.maxRange))
+    var blockClip = level.clip(new $ClipContext(eye, maxEnd, $ClipBlock.COLLIDER, $ClipFluid.NONE, player))
+    var blockEnd = (blockClip != null && blockClip.getType() !== $HitType.MISS) ? blockClip.getLocation() : maxEnd
+
+    var searchBox = new $AABB(eye, blockEnd).inflate(0.75)
+    var nearby = level.getEntitiesOfClass($LivingEntity, searchBox)
+    var crystals = level.getEntitiesOfClass($EndCrystal, searchBox)
+    var hits = []
+    var i
+    var cand
+    var hitOpt
+    var hitPos
+    var d2
+    for (i = 0; i < nearby.size(); i++) {
+      cand = nearby.get(i)
+      if (!canHitEntity(player, level, cand)) continue
+      hitOpt = cand.getBoundingBox().inflate(0.35).clip(eye, blockEnd)
+      if (!hitOpt.isPresent()) continue
+      hitPos = hitOpt.get()
+      d2 = hitPos[POINT_DIST_SQR](eye)
+      hits.push({ entity: cand, hitPos: hitPos, d2: d2, isCrystal: false })
+    }
+    for (i = 0; i < crystals.size(); i++) {
+      cand = crystals.get(i)
+      if (cand == null || !cand.isAlive() || cand.isRemoved() || cand.level !== level) continue
+      hitOpt = cand.getBoundingBox().inflate(0.35).clip(eye, blockEnd)
+      if (!hitOpt.isPresent()) continue
+      hitPos = hitOpt.get()
+      d2 = hitPos[POINT_DIST_SQR](eye)
+      hits.push({ entity: cand, hitPos: hitPos, d2: d2, isCrystal: true })
+    }
+    hits.sort(function (a, b) { return a.d2 - b.d2 })
+
+    var muzzle = eye.add(look.scale(0.65)).add(0, -0.1, 0)
+    if (!allowElemental) {
+      try {
+        CuriosUtils.spawnBeam(level, muzzle, blockEnd, 0xC8D3E0, 0.10, 10, {
+          coreColor: 0xFFFFFF,
+          fadeInTicks: 1,
+          fadeOutTicks: 6
+        })
+      } catch (eT2B0) { }
+    } else {
+      try {
+        spawnT2ShotVfx(level, muzzle, look)
+        CuriosUtils.spawnBeam(level, muzzle, blockEnd, 0xEBFBFF, 0.10, 12, {
+          coreColor: 0xFFFFFF,
+          fadeInTicks: 1,
+          fadeOutTicks: 7
+        })
+        CuriosUtils.spawnBeam(level, muzzle, blockEnd, 0x7FDFFF, 0.26, 16, {
+          coreColor: 0xD8F6FF,
+          fadeInTicks: 1,
+          fadeOutTicks: 10
+        })
+      } catch (eT2B1) { }
+    }
+
+    playSound(level, eye, $Sounds.ARROW_SHOOT, 0.85, 0.95)
+    if (allowElemental) {
+      playSound(level, eye, $Sounds.AMETHYST_BLOCK_CHIME, 0.6, 1.45)
+    }
+
+    var powerLevel = getEnchLevel(level, $Enchantments.POWER, stack)
+    var punchLevel = getEnchLevel(level, $Enchantments.PUNCH, stack)
+    var flameLevel = getEnchLevel(level, $Enchantments.FLAME, stack)
+    var arrowPowerMult = 1.0 + 0.15 * powerLevel
+    var rawPierce = cfg.pierce * arrowPowerMult
+    var baseCold = allowElemental ? cfg.cold : 0
+    var baseRadiant = allowElemental ? cfg.radiant : 0
+
+    var k
+    var target
+    var isCrystal
+    var ctx
+    var pierceSrc
+    var spawnedHitVfx = false
+    for (k = 0; k < hits.length; k++) {
+      target = hits[k].entity
+      isCrystal = hits[k].isCrystal === true
+      pierceSrc = level.damageSources().source($DamageTypes.ARROW, player)
+      if (isCrystal) {
+        try { target.hurtServer(level, pierceSrc, rawPierce) } catch (eT2Cry) { }
+        continue
+      }
+      ctx = {
+        tier: 2,
+        shooter: player,
+        level: level,
+        allowElemental: allowElemental,
+        pierceBase: rawPierce,
+        coldBase: baseCold,
+        radiantBase: baseRadiant,
+        flameLevel: flameLevel,
+        punchLevel: punchLevel,
+        lookDir: look,
+        chargeScale: 1.0,
+        isT3Ray: false,
+        incomingExtMult: 1.0,
+        preArmorAmount: 0,
+        preExtMult: 1.0,
+        halfExtMult: 1.0
+      }
+      ACTIVE_PIERCE_CTX = ctx
+      try {
+        hurtNoFrames(level, target, pierceSrc, rawPierce)
+      } finally {
+        ACTIVE_PIERCE_CTX = null
+      }
+      finishThreeStageAfterPierce(ctx, target, serverTick)
+      if (allowElemental && !spawnedHitVfx) {
+        spawnedHitVfx = true
+        spawnT2HitVfx(level, target)
+      }
+    }
+    removeT2ChargeVfx(level, String(player.getUuid()))
     return true
   }
 
@@ -1247,21 +1843,45 @@
   function updateOverloadWings(server, serverTick) {
     var players = server.getPlayerList().getPlayers()
     var activeIds = new Set()
+    var activeT2Ids = new Set()
     var i
     var pl
     var uid
     var useStack
+    var useTier
     var effectiveFull
     var useTicks
     var overloadAt
     var ws
+    var t2s
     for (i = 0; i < players.size(); i++) {
       pl = players.get(i)
       if (!(pl instanceof $ServerPlayer) || !pl.isAlive() || pl.hasDisconnected()) continue
       uid = String(pl.getUuid())
       if (!pl.isUsingItem()) continue
       useStack = pl.getUseItem()
-      if (bowTierOf(useStack) !== 3) continue
+      useTier = bowTierOf(useStack)
+      if (useTier === 2) {
+        effectiveFull = getEffectiveFullDraw(2, pl.level, useStack)
+        useTicks = DEFAULT_USE_DURATION - pl.getUseItemRemainingTicks()
+        if (useTicks >= effectiveFull) {
+          activeT2Ids.add(uid)
+          t2s = T2_CHARGE_ACTIVE.get(uid)
+          if (!t2s) {
+            T2_CHARGE_ACTIVE.set(uid, { level: pl.level, lastVfxRenew: serverTick })
+            spawnT2ChargeVfx(pl, true)
+            playSound(pl.level, pl.getEyePosition(), $Sounds.AMETHYST_BLOCK_CHIME, 0.55, 1.4)
+          } else {
+            t2s.level = pl.level
+            if (serverTick - t2s.lastVfxRenew >= 200) {
+              t2s.lastVfxRenew = serverTick
+              spawnT2ChargeVfx(pl, false)
+            }
+          }
+        }
+        continue
+      }
+      if (useTier !== 3) continue
       effectiveFull = getEffectiveFullDraw(3, pl.level, useStack)
       useTicks = DEFAULT_USE_DURATION - pl.getUseItemRemainingTicks()
       overloadAt = effectiveFull + TIER_CFG[3].overloadExtraTicks
@@ -1270,13 +1890,15 @@
       activeIds.add(uid)
       ws = WING_ACTIVE.get(uid)
       if (!ws) {
-        ws = { activatedAt: serverTick, lastSustain: serverTick, lastAmbient: serverTick }
+        ws = { level: pl.level, activatedAt: serverTick, lastSustain: serverTick, lastAmbient: serverTick, lastVfxRenew: serverTick }
         WING_ACTIVE.set(uid, ws)
         emitWingParticles(pl.level, pl, 20, 0.22, 0.42)
+        spawnOverloadChargeVfx(pl)
         playSound(pl.level, pl.getEyePosition(), $Sounds.AMETHYST_BLOCK_CHIME, 0.8, 1.85)
         playSound(pl.level, pl.getEyePosition(), $Sounds.AMETHYST_BLOCK_CHIME, 0.65, 1.35)
         playSound(pl.level, pl.getEyePosition(), $Sounds.BEACON_AMBIENT, 2.0, 1.0)
       } else {
+        ws.level = pl.level
         if (serverTick - ws.lastSustain >= 3) {
           ws.lastSustain = serverTick
           emitWingParticles(pl.level, pl, 5, 0.18, 0.34)
@@ -1285,10 +1907,23 @@
           ws.lastAmbient = serverTick
           playSound(pl.level, pl.getEyePosition(), $Sounds.BEACON_AMBIENT, 2.0, 1.0)
         }
+        if (serverTick - ws.lastVfxRenew >= 200) {
+          ws.lastVfxRenew = serverTick
+          spawnOverloadChargeVfx(pl)
+        }
       }
     }
-    WING_ACTIVE.forEach(function (_, k) {
-      if (!activeIds.has(k)) WING_ACTIVE.delete(k)
+    WING_ACTIVE.forEach(function (st, k) {
+      if (!activeIds.has(k)) {
+        removeOverloadChargeVfx(st.level, k)
+        WING_ACTIVE.delete(k)
+      }
+    })
+    T2_CHARGE_ACTIVE.forEach(function (st, k) {
+      if (!activeT2Ids.has(k)) {
+        removeT2ChargeVfx(st.level, k)
+        T2_CHARGE_ACTIVE.delete(k)
+      }
     })
   }
 
@@ -1493,6 +2128,7 @@
             node.done = true
             continue
           }
+          spawnBarrageNodeVfx(level, node.pos, aimPos, node.color)
         }
         allDone = false
         continue
@@ -1906,6 +2542,9 @@
     if (tier === 3 && useTicks >= effectiveFullDraw) {
       return fireT3Ray(cfg, entity, level, stack, hand, useTicks, effectiveFullDraw)
     }
+    if (tier === 2 && useTicks >= effectiveFullDraw) {
+      return fireT2Ray(cfg, entity, level, stack, hand, useTicks, effectiveFullDraw)
+    }
     return fireFrostArrow(tier, cfg, entity, level, stack, hand, useTicks, effectiveFullDraw)
   }
 
@@ -2000,6 +2639,7 @@
     event.setAmount(arrowCtx.pierceBase)
     PENDING_PIERCE.set(target.getId(), {
       arrowKey: String(arrowCtx.arrow.getUuid()),
+      recordedAt: getServerTick(target.level),
       tier: arrowCtx.tier,
       shooter: arrowCtx.shooter,
       level: arrowCtx.level,
@@ -2010,6 +2650,7 @@
       flameLevel: arrowCtx.flameLevel,
       punchLevel: arrowCtx.punchLevel,
       lookDir: arrowCtx.lookDir,
+      chargeScale: arrowCtx.chargeScale,
       isT3Ray: false,
       incomingExtMult: 1.0,
       preArmorAmount: 0,
@@ -2105,9 +2746,17 @@
     var id = target.getId()
     var pCtx = PENDING_PIERCE.get(id)
     if (!pCtx) return
+    var src = event.getSource()
+    var direct = null
+    try { if (src != null) direct = src.getImmediate() } catch (eImm) { }
+    // 校验本次受伤来源箭矢与 PENDING_PIERCE 记录一致，防止跨事件过期串伤
+    if (!(direct instanceof $AbstractArrow) || String(direct.getUuid()) !== pCtx.arrowKey) return
     PENDING_PIERCE.delete(id)
     TRACKED_ARROWS.delete(pCtx.arrowKey)
     finishThreeStageAfterPierce(pCtx, target, getServerTick(target.level))
+    if (pCtx.tier === 2 && pCtx.chargeScale >= 0.8) {
+      spawnT2HitVfx(target.level, target)
+    }
   })
 
   // ---- 事件监听：弹道重力维持、背部光翼、十阵齐射、定期清理 ----
@@ -2130,12 +2779,7 @@
             TRACKED_ARROWS.delete(key)
             return
           }
-          // T2/T3 已设 setNoGravity(true)，客户端与服务端均按 0 重力直线飞行，不再服务端单边改速度避免位置闪烁
-          // T1 保留轻度下坠（0.4× 原版重力），通过 hurtMarked 同步速度给客户端
-          if (st.tier === 1 && !arrow.isInWater()) {
-            arrow.setMotion(dm.x(), dm.y() - 0.05 * st.gravityMult, dm.z())
-            arrow.hurtMarked = true
-          }
+          // T1/T2/T3 均已设 setNoGravity(true)，客户端与服务端统一按 0 重力直线飞行，避免位置闪烁
           if (arrow.tickCount % 2 === 0) {
             st.level.sendParticles($ParticleTypes.SNOWFLAKE, arrow.getX(), arrow.getY(), arrow.getZ(), 1, 0.02, 0.02, 0.02, 0.0)
             if (st.tier >= 2) {
@@ -2187,6 +2831,11 @@
     // 4. 每 40 tick 清理过期状态并按需同步手持霜虹弓玩家
     if (tick % 40 === 0) {
       try {
+        PENDING_PIERCE.forEach(function (entry, k) {
+          if (entry == null || tick - (entry.recordedAt || 0) > 20) {
+            PENDING_PIERCE.delete(k)
+          }
+        })
         CONTROL_CD.forEach(function (until, k) {
           if (tick >= until) CONTROL_CD.delete(k)
         })
@@ -2234,6 +2883,7 @@
       CONTROL_CD.clear()
       FROST_EROSION.clear()
       WING_ACTIVE.clear()
+      T2_CHARGE_ACTIVE.clear()
       RAINBOW_MARKS.clear()
       OVERLOAD_READY.clear()
     } else {
@@ -2242,6 +2892,15 @@
       })
       RAINBOW_MARKS.forEach(function (entry, k) {
         if (entry.level === level) RAINBOW_MARKS.delete(k)
+      })
+      PENDING_PIERCE.forEach(function (entry, k) {
+        if (entry.level === level) PENDING_PIERCE.delete(k)
+      })
+      T2_CHARGE_ACTIVE.forEach(function (entry, k) {
+        if (entry.level === level) {
+          removeT2ChargeVfx(entry.level, k)
+          T2_CHARGE_ACTIVE.delete(k)
+        }
       })
     }
   }
@@ -2258,7 +2917,12 @@
     var pl = event.getEntity()
     if (pl == null) return
     var uid = String(pl.getUuid())
+    var ws = WING_ACTIVE.get(uid)
+    if (ws) removeOverloadChargeVfx(ws.level, uid)
     WING_ACTIVE.delete(uid)
+    var t2s = T2_CHARGE_ACTIVE.get(uid)
+    if (t2s) removeT2ChargeVfx(t2s.level, uid)
+    T2_CHARGE_ACTIVE.delete(uid)
     RAINBOW_MARKS.delete(uid)
     OVERLOAD_READY.delete(uid)
   })
