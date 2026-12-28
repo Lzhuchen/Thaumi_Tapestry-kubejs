@@ -36,6 +36,11 @@
     'minecraft:armor_toughness': -0.5
   }
 
+  var WEATHERPROOF_ARMOR_MULT = {
+    'minecraft:armor': 1.0,
+    'minecraft:armor_toughness': 0.5
+  }
+
   var $EventPriority = Java.loadClass('net.neoforged.bus.api.EventPriority')
   var $ItemAttributeModifierEvent = Java.loadClass('net.neoforged.neoforge.event.ItemAttributeModifierEvent')
   var $BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
@@ -122,7 +127,7 @@
         nextAmt = amt * dmgMult
       } else if (isWeatherproof && WEATHERPROOF_ARMOR_DELTA[attrId] !== undefined) {
         delta = WEATHERPROOF_ARMOR_DELTA[attrId]
-        nextAmt = Math.max(0, amt + delta) * 0.5
+        nextAmt = Math.max(0, amt + delta) * (WEATHERPROOF_ARMOR_MULT[attrId] !== undefined ? WEATHERPROOF_ARMOR_MULT[attrId] : 1.0)
       } else {
         continue
       }

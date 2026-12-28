@@ -58,7 +58,7 @@
       'thaumaturge:ingot_void', 'thaumaturge:ingot_void',
       'minecraft:dragon_breath', 'minecraft:dragon_breath',
       'enderscape:nebulite', 'enderscape:nebulite',
-      'upfall:nimbusite_ingot',
+      'thaumaturgetinker:ichor',
       'upfall:mistglow_crystal'
     ], {
       'thaumaturge:gelum': 96,

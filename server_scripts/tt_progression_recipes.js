@@ -224,6 +224,20 @@ ServerEvents.recipes(event => {
     console.error('[tt_progression] 神秘时代/神秘工匠软锁配方注册失败: ' + error)
   }
 
+  // 3c. 灵液 · 非神秘高价替代配方（给不想爬神秘时代的玩家；仍保留第 4 幕 Boss 核心软锁）
+  // 对比注魔主线（1 下界之星 + 1 幕四核心 + 辅料 -> 8 灵液），本配方仅产出 1 个且不依赖神秘时代/植魔进度。
+  event.shaped('thaumaturgetinker:ichor', [
+    'DBD',
+    'CSC',
+    'NNN'
+  ], {
+    D: 'minecraft:diamond_block',
+    B: 'minecraft:beacon',
+    C: '#tt:act4_abyss_catalyst',
+    S: 'minecraft:nether_star',
+    N: 'minecraft:netherite_block'
+  }).id('tt:progression/ichor_alt')
+
   // =========================================================================
   // 4. 星界维度（Astral Dimension）
   //    堵住原版“萤石粉+铁锭”即可偷渡进星界的漏洞；同时串联第 3 幕双线（上界核心 + 末影之景星云宝石）
