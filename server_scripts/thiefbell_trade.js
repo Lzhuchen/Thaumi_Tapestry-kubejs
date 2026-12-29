@@ -14,17 +14,21 @@
   const $LootParamsBuilder = Java.loadClass('net.minecraft.world.level.storage.loot.LootParams$Builder')
   const $LootParams = Java.loadClass('net.minecraft.world.level.storage.loot.parameters.LootContextParams')
   const $LootParamSets = Java.loadClass('net.minecraft.world.level.storage.loot.parameters.LootContextParamSets')
-  const $BuiltInRegistries = Java.loadClass('net.minecraft.core.registries.BuiltInRegistries')
   const $PlayerInteract = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerInteractEvent$EntityInteract')
   const $PlayerInteractSpecific = Java.loadClass('net.neoforged.neoforge.event.entity.player.PlayerInteractEvent$EntityInteractSpecific')
   const $TradeWithVillagerEvent = Java.loadClass('net.neoforged.neoforge.event.entity.player.TradeWithVillagerEvent')
   const $EnchantedEntityLootEvent = Java.loadClass('net.neoforged.neoforge.event.enchanting.EnchantedEntityLootEvent')
+  const $ServerStoppingEvent = Java.loadClass('net.neoforged.neoforge.event.server.ServerStoppingEvent')
   const RING_ID = 'thiefbell:thief_bell_ring'
   const ALERT_PREFIX = 'thiefbell:alert_'
   const DECAY_PREFIX = 'thiefbell:alert_decay_'
-  const ATTEMPT_PREFIX = 'thiefbell:alert_attempt_'
+  const LEGACY_ATTEMPT_PREFIX = 'thiefbell:alert_attempt_'
+  const TRADE_SUCCESS_KEY = 'thiefbell:trade_steals'
+  const TRADE_SUCCESS_MAX = 3
   const merchantSnapshots = {}
   const deniedNoticeAt = {}
+  const attemptAt = {}
+  const trackedTargets = {}
 
   function hasThiefBell(entity) {
     try {
@@ -62,21 +66,49 @@
     return DECAY_PREFIX + playerKey(player)
   }
 
-  function attemptKey(player) {
-    return ATTEMPT_PREFIX + playerKey(player)
+  function pairRuntimeKey(target, player) {
+    return target.getUuid().toString() + '|' + playerKey(player)
+  }
+
+  function trackTarget(target, player) {
+    var uid = playerKey(player)
+    if (trackedTargets[uid] == null) trackedTargets[uid] = {}
+    trackedTargets[uid][target.getUuid().toString()] = target
+  }
+
+  function untrackTarget(target, player) {
+    var uid = playerKey(player)
+    var targets = trackedTargets[uid]
+    if (targets == null) return
+    delete targets[target.getUuid().toString()]
+    if (Object.keys(targets).length === 0) delete trackedTargets[uid]
   }
 
   function readAlert(target, player, now) {
     var data = target.getPersistentData()
     var key = alertKey(player)
+    // 移除上一版写入生物 NBT 的尝试时间键；新尝试时间只保存在服务端内存中。
+    data.remove(LEGACY_ATTEMPT_PREFIX + playerKey(player))
     var step = Math.floor(Number(now) / 100)
     var alert = data.getIntOr(key, 0)
     var previousStep = data.getIntOr(decayKey(player), step)
     var elapsed = Math.max(0, step - previousStep)
     if (elapsed > 0) {
       alert = Math.max(0, alert - elapsed)
-      data.putInt(key, alert)
-      data.putInt(decayKey(player), step)
+      if (alert > 0) {
+        data.putInt(key, alert)
+        data.putInt(decayKey(player), step)
+      } else {
+        data.remove(key)
+        data.remove(decayKey(player))
+        untrackTarget(target, player)
+      }
+    }
+    if (alert > 0) trackTarget(target, player)
+    else {
+      data.remove(key)
+      data.remove(decayKey(player))
+      untrackTarget(target, player)
     }
     return alert
   }
@@ -84,8 +116,15 @@
   function writeAlert(target, player, value, now) {
     var alert = Math.max(0, Math.min(150, value))
     var data = target.getPersistentData()
-    data.putInt(alertKey(player), alert)
-    data.putInt(decayKey(player), Math.floor(Number(now) / 100))
+    if (alert > 0) {
+      data.putInt(alertKey(player), alert)
+      data.putInt(decayKey(player), Math.floor(Number(now) / 100))
+      trackTarget(target, player)
+    } else {
+      data.remove(alertKey(player))
+      data.remove(decayKey(player))
+      untrackTarget(target, player)
+    }
     return alert
   }
 
@@ -94,7 +133,11 @@
   }
 
   function isTradeTarget(entity) {
-    return entity instanceof $Merchant || entity instanceof $Piglin
+    if (entity instanceof $Merchant) return true
+    if (entity instanceof $Piglin) {
+      try { return !entity.isBaby() } catch (error) { return false }
+    }
+    return false
   }
 
   function merchantResults(target) {
@@ -168,9 +211,10 @@
     var pz = player.getZ()
     var target
     var alert
-    var data
     var step
     var lastAttempt
+    var data
+    var stealCount
     var results
     var chosen
     for (var i = 0; i < nearby.size(); i++) {
@@ -182,7 +226,12 @@
       alert = readAlert(target, player, now)
       if (alert >= 100) {
         if (target instanceof $Piglin) {
-          try { CuriosUtils.setAggro(target, player) } catch (error) { }
+          try {
+            var currentTarget = target.getTarget()
+            if (currentTarget == null || !currentTarget.equals(player)) {
+              CuriosUtils.setAggro(target, player)
+            }
+          } catch (error) { }
         } else {
           try {
             if (target.getTradingPlayer() != null && target.getTradingPlayer().equals(player)) {
@@ -195,20 +244,23 @@
 
       if (!canSteal || !player.isShiftKeyDown()) continue
       data = target.getPersistentData()
-      step = Math.floor(Number(now) / 200)
-      lastAttempt = data.getIntOr(attemptKey(player), -1)
-      if (lastAttempt < 0) {
-        data.putInt(attemptKey(player), step)
+      stealCount = data.getIntOr(TRADE_SUCCESS_KEY, 0)
+      if (stealCount >= TRADE_SUCCESS_MAX) continue
+      step = Number(now)
+      lastAttempt = attemptAt[pairRuntimeKey(target, player)]
+      if (lastAttempt == null) {
+        attemptAt[pairRuntimeKey(target, player)] = step
         continue
       }
-      if (step <= lastAttempt) continue
-      data.putInt(attemptKey(player), step)
+      if (step - lastAttempt < 200) continue
+      attemptAt[pairRuntimeKey(target, player)] = step
       if (Math.random() >= (100 - alert) / 100) continue
 
       results = target instanceof $Piglin ? piglinResults(target) : merchantResults(target)
       if (results.length === 0) continue
       chosen = results[Math.floor(Math.random() * results.length)]
       if (grantCopy(player, chosen)) {
+        data.putInt(TRADE_SUCCESS_KEY, stealCount + 1)
         writeAlert(target, player, alert + 10, now)
       }
     }
@@ -281,6 +333,40 @@
     }
   }
 
+  function cleanupPlayerData(player) {
+    var uid = playerKey(player)
+    clearPlayerSnapshots(player)
+    delete deniedNoticeAt[uid]
+
+    var targets = trackedTargets[uid]
+    if (targets != null) {
+      var targetIds = Object.keys(targets)
+      var target
+      var data
+      for (var i = 0; i < targetIds.length; i++) {
+        target = targets[targetIds[i]]
+        try {
+          data = target.getPersistentData()
+          data.remove(alertKey(player))
+          data.remove(decayKey(player))
+          data.remove(LEGACY_ATTEMPT_PREFIX + uid)
+        } catch (error) { }
+      }
+      delete trackedTargets[uid]
+    }
+
+    var attemptKeys = Object.keys(attemptAt)
+    var suffix = '|' + uid
+    for (var j = 0; j < attemptKeys.length; j++) {
+      if (attemptKeys[j].endsWith(suffix)) delete attemptAt[attemptKeys[j]]
+    }
+  }
+
+  function clearRuntimeMap(map) {
+    var keys = Object.keys(map)
+    for (var i = 0; i < keys.length; i++) delete map[keys[i]]
+  }
+
   function showDenied(player) {
     var uid = playerKey(player)
     var now = nowTick(player)
@@ -293,6 +379,7 @@
     var player = event.getEntity()
     var target = event.getTarget()
     if (!(player instanceof $Player) || !isTradeTarget(target)) return
+    if (player.level.isClientSide()) return
     if (readAlert(target, player, nowTick(player)) < 100) return
 
     // Merchant GUI 与猪灵手持金锭互动都在这里拒绝。
@@ -333,8 +420,8 @@
       var attacker = event.getAttacker()
       if (!(attacker instanceof $Player) || !hasThiefBell(attacker)) return
       var enchantment = event.getEnchantment()
-      var key = $BuiltInRegistries.ENCHANTMENT.getKey(enchantment.value())
-      if (key != null && key.toString() === 'minecraft:looting') {
+      var opt = enchantment.unwrapKey()
+      if (opt.isPresent() && String(opt.get().identifier()) === 'minecraft:looting') {
         event.setEnchantmentLevel(event.getEnchantmentLevel() + 1)
       }
     } catch (error) {
@@ -342,7 +429,8 @@
     }
   })
 
-  // 金锭已从玩家背包移除时若被拒绝则立即还回，避免误吞物品。
+  // 有意的安全规则：丢弃事件没有目标/意图字段；玩家在满警惕猪灵 5 格内丢出的任何金锭，
+  // 都按 barter 尝试处理并退还。因此该范围内给队友、漏斗等普通丢弃也会被拦截。
   ItemEvents.dropped('minecraft:gold_ingot', event => {
     var player = event.getEntity()
     if (!(player instanceof $Player)) return
@@ -353,9 +441,9 @@
     var x = player.getX(), y = player.getY(), z = player.getZ()
     for (var i = 0; i < nearby.size(); i++) {
       piglin = nearby.get(i)
-      if (piglin.distanceToSqr(x, y, z) > 25 ||
+      if (piglin.isBaby() || piglin.distanceToSqr(x, y, z) > 25 ||
           readAlert(piglin, player, nowTick(player)) < 100) continue
-      if (!spawnAtPlayer(player, event.getItem().copy())) return
+      if (!grantCopy(player, event.getItem())) return
       event.cancel()
       showDenied(player)
       return
@@ -378,7 +466,7 @@
     var player = event.getEntity()
     if (!(player instanceof $ServerPlayer)) return
 
-    if (player.containerMenu instanceof $MerchantMenu) {
+    if (player.tickCount % 5 === 0 && player.containerMenu instanceof $MerchantMenu) {
       var merchant = findMerchantForPlayer(player)
       if (merchant != null) observeMerchantUses(player, merchant)
     }
@@ -386,6 +474,19 @@
     if (player.tickCount % 20 === 0) {
       processNearbyTrades(player, nowTick(player), hasThiefBell(player))
     }
+  })
+
+  PlayerEvents.loggedOut(event => {
+    try { cleanupPlayerData(event.getEntity()) } catch (error) {
+      console.warn('[thiefbell] 玩家登出警惕数据清理失败: ' + error)
+    }
+  })
+
+  NativeEvents.onEvent($ServerStoppingEvent, function () {
+    clearRuntimeMap(merchantSnapshots)
+    clearRuntimeMap(deniedNoticeAt)
+    clearRuntimeMap(attemptAt)
+    clearRuntimeMap(trackedTargets)
   })
 
   console.info('[thiefbell] 已加载交易奖励与警惕值脚本')
