@@ -128,7 +128,8 @@
       .holdDynamicTooltip('shift', SHIFT_TITLE, ctx => {
         ctx.line(detail(C_GOOD, '常驻', '移速 +15%，抢夺 +1，敌对生物察觉距离 -50%'))
         ctx.line(detail(C_GOOD, '潜行', '隐身 + 失明 III、减伤 10%；20 格生物描边仅自己可见'))
-        ctx.line(detail(C_BAD, '战斗', '潜行 +25%、隐身 +25%、背刺 +30% 加算；全中 +80%'))
+        ctx.line(detail(C_BAD, '战斗', '潜行 +25%、额外隐身 +25%、背刺 +30% 加算；V 全中最高 +80%'))
+        ctx.line(detail(C_INFO, '增伤口径', '戒指潜行自带隐身不重复计入'))
         ctx.line(detail(C_GOLD, '额外战利品', '潜行命中 40%，每只最多 3 次；玩家和 Boss 不生效'))
         ctx.line(detail(C_CYAN, '交易', '5 格内潜行每 10 秒尝试；概率 100% - 警惕，成功复制一份'))
         ctx.line(detail(C_GOLD, '交易上限', '每只生物最多成功 3 次'))

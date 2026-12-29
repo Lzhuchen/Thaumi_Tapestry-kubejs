@@ -366,14 +366,15 @@
 
   // 定义命名效果：物品通过 .script('thiefbell:thief_bell_ring') 绑定到这里
   CurioScripts.define('thiefbell:thief_bell_ring', {
-    // 潜行 +25%、隐身 +25%、背刺 +30% 加算；三项全中为 +80%（1.8 倍）。
-    // 主动技结束后的代价窗口仍将最终伤害乘 0.5。
+    // 潜行 +25%、额外隐身 +25%、背刺 +30% 加算；戒指潜行自带的隐身不重复计入。
+    // 主动技期间仍可计入额外隐身；主动技结束惩罚再将最终伤害乘 0.5。
     modifyOutgoingDamage(ctx) {
       var wearer = ctx.entity()
       var victim = ctx.target()
       var bonus = 0
       if (wearer.isShiftKeyDown()) bonus += 0.25
-      if (wearer.getEffect($MobEffects.INVISIBILITY) != null) bonus += 0.25
+      var hasRingSneakInvisibility = wearer.entityTags().contains('thiefbell_sneak_fx')
+      if (wearer.getEffect($MobEffects.INVISIBILITY) != null && !hasRingSneakInvisibility) bonus += 0.25
       if (victim != null && isBehind(wearer, victim)) bonus += 0.3
       var factor = 1 + bonus
       if (veilPenaltyActive(wearer, getNowTick(wearer))) factor *= 0.5
