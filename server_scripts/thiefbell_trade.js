@@ -24,7 +24,7 @@
   const DECAY_PREFIX = 'thiefbell:alert_decay_'
   const LEGACY_ATTEMPT_PREFIX = 'thiefbell:alert_attempt_'
   const TRADE_SUCCESS_KEY = 'thiefbell:trade_steals'
-  const TRADE_SUCCESS_MAX = 3
+  const TRADE_SUCCESS_MAX = 5
   const merchantSnapshots = {}
   const deniedNoticeAt = {}
   const attemptAt = {}
@@ -254,14 +254,22 @@
       }
       if (step - lastAttempt < 200) continue
       attemptAt[pairRuntimeKey(target, player)] = step
-      if (Math.random() >= (100 - alert) / 100) continue
+      if (Math.random() >= (100 - alert) / 100) {
+        writeAlert(target, player, alert + 50, now)
+        continue
+      }
 
       results = target instanceof $Piglin ? piglinResults(target) : merchantResults(target)
-      if (results.length === 0) continue
+      if (results.length === 0) {
+        writeAlert(target, player, alert + 50, now)
+        continue
+      }
       chosen = results[Math.floor(Math.random() * results.length)]
       if (grantCopy(player, chosen)) {
         data.putInt(TRADE_SUCCESS_KEY, stealCount + 1)
         writeAlert(target, player, alert + 10, now)
+      } else {
+        writeAlert(target, player, alert + 50, now)
       }
     }
   }
@@ -338,22 +346,8 @@
     clearPlayerSnapshots(player)
     delete deniedNoticeAt[uid]
 
-    var targets = trackedTargets[uid]
-    if (targets != null) {
-      var targetIds = Object.keys(targets)
-      var target
-      var data
-      for (var i = 0; i < targetIds.length; i++) {
-        target = targets[targetIds[i]]
-        try {
-          data = target.getPersistentData()
-          data.remove(alertKey(player))
-          data.remove(decayKey(player))
-          data.remove(LEGACY_ATTEMPT_PREFIX + uid)
-        } catch (error) { }
-      }
-      delete trackedTargets[uid]
-    }
+    // Keep alert/decay values on the entity across logout; only release runtime references.
+    if (trackedTargets[uid] != null) delete trackedTargets[uid]
 
     var attemptKeys = Object.keys(attemptAt)
     var suffix = '|' + uid
